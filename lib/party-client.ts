@@ -5,8 +5,11 @@ const invitePattern=/^[A-Za-z0-9_-]{32,100}$/;
 export function pickInvite() {
   const fragment=new URLSearchParams(location.hash.slice(1));
   const invited=fragment.get("invite");
-  if(invited) history.replaceState(null,"",location.pathname+location.search+"#home");
-  if(invited && invitePattern.test(invited)) return invited;
+  if(invited && invitePattern.test(invited)) {
+    rememberInvite(invited);
+    history.replaceState(null,"",location.pathname+location.search+"#home");
+    return invited;
+  }
   return sessionStorage.getItem(storedKey)??"";
 }
 
