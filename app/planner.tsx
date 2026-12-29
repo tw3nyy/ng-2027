@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
-  ArrowUpRight, CalendarDays, Check, ChevronRight, ClipboardList, Home, ImagePlus,
+  Check, ChevronRight, ClipboardList, Home, ImagePlus,
   MapPin, Menu, MessageSquare, Pencil, Plus, ShoppingBasket, Sparkles, Users, Wallet, X,
 } from "lucide-react";
 import {
@@ -328,29 +328,38 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   const panelHead=(title:string,target:View)=><div className="panel-title"><h2>{title}</h2><button type="button" className="link-button" onClick={()=>go(target)}>Открыть <ChevronRight size={16}/></button></div>;
 
   function content(){
-    if(view==="home")return <>
-      <section className="hero"><div className="hero-content">
-        <div className="hero-date"><CalendarDays size={16}/> 31 декабря 2026</div>
-        <h1>Новый год<br/><em>2027</em></h1>
-        <button className="event-link" type="button" onClick={()=>open("event")}><MapPin size={16}/>{data.event.place||"Указать место и время"}{data.event.time?" · "+data.event.time:""}<Pencil size={14}/></button>
-      </div></section>
+    if(view==="home"){
+      const preview=toBuy.length?toBuy:data.shopping.filter(s=>s.status==="Уточнить");
+      return <>
+      <header className="home-heading">
+        <p>31 декабря 2026</p>
+        <h1>Новый год 2027</h1>
+      </header>
+      <button className="event-link" type="button" onClick={()=>open("event")}>
+        <span className="event-icon"><MapPin size={19}/></span>
+        <span className="event-info"><strong>Место и время</strong>
+          <span>{[data.event.place,data.event.time].filter(Boolean).join(" · ")||"Ещё не указаны"}</span>
+        </span>
+        <Pencil size={16}/>
+      </button>
       <div className="stats">
         {([
-          ["guests",Users,account.count,"Подтвердили", "lilac"],
-          ["tasks",ClipboardList,openTasks.length,"Открытых задач", "peach"],
-          ["shopping",ShoppingBasket,toBuy.length,"Нужно купить", "mint"],
-          ["wallet",Wallet,currency(account.total),"Потрачено", "rose"],
-        ] as const).map(([v,Icon,num,label,color])=><button type="button" key={v} className={"stat "+color} onClick={()=>go(v)}><span className="stat-icon"><Icon size={20}/></span><strong>{num}</strong><span>{label}</span><ArrowUpRight size={17} className="stat-arrow"/></button>)}
+          ["shopping",ShoppingBasket,toBuy.length,"Нужно купить","mint"],
+          ["tasks",ClipboardList,openTasks.length,"Открытых задач","blue"],
+          ["guests",Users,account.count,"Подтвердили","violet"],
+          ["wallet",Wallet,currency(account.total),"Потрачено","amber"],
+        ] as const).map(([v,Icon,num,label,color])=><button type="button" key={v} className={"stat "+color} onClick={()=>go(v)}><span className="stat-icon"><Icon size={17}/></span><strong>{num}</strong><span className="stat-label">{label}</span><ChevronRight size={15} className="stat-arrow"/></button>)}
       </div>
       <div className="home-panels">
-        <section className="panel">{panelHead("Ближайшие задачи","tasks")}{openTasks.length?openTasks.slice(0,3).map(t=>taskRow(t,true)):<p className="empty">Открытых задач пока нет.</p>}</section>
-        <section className="panel">{panelHead("Список покупок","shopping")}{(toBuy.length?toBuy:data.shopping.filter(s=>s.status==="Уточнить")).slice(0,3).map(s=>shopRow(s,true))}{!data.shopping.length&&<p className="empty">Список пока пуст.</p>}</section>
+        <section className="panel">{panelHead("Задачи","tasks")}{openTasks.length?openTasks.slice(0,3).map(t=>taskRow(t,true)):<p className="empty">Открытых задач пока нет.</p>}</section>
+        <section className="panel">{panelHead("Покупки","shopping")}{preview.length?preview.slice(0,3).map(s=>shopRow(s,true)):<p className="empty">Нет покупок, которые нужно уточнить или купить.</p>}</section>
       </div>
       <div className="quick">
         <button type="button" onClick={()=>go("roles")}><Sparkles size={24}/><span><strong>Роли и мемы</strong><small>Кто кем будет на вечеринке</small></span><ChevronRight size={20}/></button>
         <button type="button" onClick={()=>go("wishes")}><MessageSquare size={24}/><span><strong>Пожелания</strong><small>Блюда, игры, музыка и другие идеи</small></span><ChevronRight size={20}/></button>
       </div>
     </>;
+    }
     if(view==="tasks")return <>{sectionHeader("Задачи","Сроки, статусы и несколько ответственных на одно дело.",add("tasks"))}
       <section className="panel">{data.tasks.length?data.tasks.map(t=>taskRow(t)):empty("tasks")}</section></>;
     if(view==="shopping") {
