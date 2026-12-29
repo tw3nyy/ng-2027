@@ -10,7 +10,7 @@ import {
   attendance, currency, partySchema, purchaseStates, settlement, starter, taskStates, wishKinds,
 } from "../lib/party";
 import type { Collection, Party, Snapshot } from "../lib/party";
-import { partyFetch, pickInvite, rememberInvite } from "../lib/party-client";
+import { partyFetch, pickInvite, pickedGuest, rememberInvite, rememberGuest } from "../lib/party-client";
 
 const views = [
   {id:"home",label:"Обзор",icon:Home},
@@ -102,7 +102,7 @@ function RolePhoto({photo,request}:{photo:string,request:RequestParty}) {
   return url?<img alt="" src={url}/>:<div className="role-placeholder"><Sparkles size={35}/></div>;
 }
 
-function EditorDialog({editor,data,onClose,onSave,busy,error,request}:{editor:Editor,data:Party,onClose:()=>void,onSave:(kind:EditorKind,id:string|undefined,value:EditorValue|null)=>Promise<boolean>,busy:boolean,error:string,request:RequestParty}) {
+function EditorDialog({editor,data,onClose,onSave,busy,error,request,guestId}:{editor:Editor,data:Party,onClose:()=>void,onSave:(kind:EditorKind,id:string|undefined,value:EditorValue|null)=>Promise<boolean>,busy:boolean,error:string,request:RequestParty,guestId:string}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const [formError,setFormError]=useState("");
   const [uploading,setUploading]=useState(false);
@@ -116,7 +116,7 @@ function EditorDialog({editor,data,onClose,onSave,busy,error,request}:{editor:Ed
   const read=(key:string,fallback="")=>String(current[key]??fallback);
   const expenseInput=(key:string)=>typeof current[key]==="number"?String((current[key] as number)/100):"";
   const options=(key:string,items:readonly string[],label:string,def:string)=><label>{label}<select name={key} defaultValue={read(key,def)}>{items.map(i=><option key={i}>{i}</option>)}</select></label>;
-  const guestSelect=(key:string,label:string,required=false)=><label>{label}<select name={key} defaultValue={read(key)} required={required}><option value="">{required?"Выбрать гостя":"Без участника"}</option>{data.guests.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>;
+  const guestSelect=(key:string,label:string,required=false,fallback="")=><label>{label}<select name={key} defaultValue={read(key,fallback)} required={required}><option value="">{required?"Выбрать гостя":"Без участника"}</option>{data.guests.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>;
   const input=(key:string,label:string,required=false,placeholder="",maxLength=130)=><label>{label}<input name={key} defaultValue={read(key)} required={required} placeholder={placeholder} maxLength={maxLength}/></label>;
   const payment=(key:string,label:string,required=false)=><label>{label}<input name={key} defaultValue={expenseInput(key)} required={required} inputMode="decimal" placeholder="0,00" maxLength={12}/></label>;
 
@@ -165,11 +165,11 @@ function EditorDialog({editor,data,onClose,onSave,busy,error,request}:{editor:Ed
             <fieldset><legend>Ответственные</legend>{data.guests.length===0 ? <p className="muted-text">Сначала добавьте людей в разделе «Гости».</p> : <div className="checkbox-grid">{data.guests.map(g=><label key={g.id} className="check-person"><input type="checkbox" name="owner" value={g.id} defaultChecked={Array.isArray(current.owners)&&current.owners.includes(g.id)}/>{g.name}</label>)}</div>}</fieldset>
           </>}
           {kind==="shopping" && <><div className="split">{input("quantity","Количество",false,"Например, 2 уп.",80)}{options("status",purchaseStates,"Статус","Купить")}</div><div className="split">{payment("plan","План, ₽")}{payment("actual","Факт, ₽")}</div>{guestSelect("payer","Кто оплатил")}</>}
-          {kind==="wishes" && <div className="split">{options("category",wishKinds,"Категория","Другое")}{guestSelect("author","От кого")}</div>}
+          {kind==="wishes" && <div className="split">{options("category",wishKinds,"Категория","Другое")}{guestSelect("author","От кого",false,guestId)}</div>}
           {kind==="roles" && <>{guestSelect("guest","Кто играет")}<label className="upload-field"><ImagePlus size={19}/>Фото или мем<input type="file" name="photo" accept="image/*"/></label>
             {read("photo")&&!photoRemoved&&<button type="button" className="link-button" onClick={()=>setPhotoRemoved(true)}>Убрать текущее фото</button>}</>}
-          {kind==="expenses" && <>{guestSelect("payer","Кто оплатил",true)}{payment("amount","Сумма, ₽",true)}</>}
-          {kind==="transfers" && <><div className="split">{guestSelect("from","Кто отправил",true)}{guestSelect("to","Кому",true)}</div>{payment("amount","Сумма, ₽",true)}</>}
+          {kind==="expenses" && <>{guestSelect("payer","Кто оплатил",true,guestId)}{payment("amount","Сумма, ₽",true)}</>}
+          {kind==="transfers" && <><div className="split">{guestSelect("from","Кто отправил",true,guestId)}{guestSelect("to","Кому",true)}</div>{payment("amount","Сумма, ₽",true)}</>}
           <label>{noteText}<textarea name="note" defaultValue={read("note")} maxLength={800} rows={2}/></label>
         </>}
         {(formError||error)&&<p className="error" role="alert">{formError||error}</p>}
@@ -198,7 +198,9 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   const [invite,setInvite]=useState("");
   const [checking,setChecking]=useState(false);
   const [accessError,setAccessError]=useState("");
+  const [guestId,setGuestId]=useState("");
   const data=snapshot.data;
+  const activeGuest=data.guests.find(guest=>guest.id===guestId);
   const account=settlement(data);
   const openTasks=data.tasks.filter(t=>t.status!=="Готово");
   const toBuy=data.shopping.filter(s=>s.status==="Купить");
@@ -211,7 +213,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
         rememberInvite("");
         setInvite("");
         setReady(false);
-        setAccessError("Проверьте код приглашения или откройте ссылку заново.");
+        setAccessError("Приглашение больше не действует. Попросите у организатора свежую ссылку.");
         return;
       }
       if(!response.ok)throw Error();
@@ -225,8 +227,11 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
     } catch {setConnectionError("Нет связи с планом. Попробуйте обновить.");}
   },[apiBase]);
   useEffect(()=>{
-    setInvite(pickInvite());
-    const change=()=>setView(tabFromHash(location.hash));
+    setGuestId(pickedGuest());
+    const change=()=>{
+      setInvite(pickInvite());
+      setView(tabFromHash(location.hash));
+    };
     change();
     window.addEventListener("hashchange",change);
     return ()=>window.removeEventListener("hashchange",change);
@@ -248,6 +253,10 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   };
   const open=(kind:EditorKind,id?:string)=>{if(!ready||saving.current)return;editing.current=true;setError("");setEditor({kind,id});};
   const close=()=>{editing.current=false;setEditor(null);setError("");};
+  function chooseGuest(id:string) {
+    rememberGuest(id);
+    setGuestId(id);
+  }
   async function persist(next:Party,inside=false) {
     if(saving.current || !ready)return false;
     const parsed=partySchema.safeParse(next);
@@ -277,6 +286,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   }
   async function edit(kind:EditorKind,id:string|undefined,value:EditorValue|null) {
     const next=structuredClone(data);
+    let newGuest="";
     if(kind==="event" && value) next.event=value as Party["event"];
     else if(kind!=="event") {
       const collection=next[kind] as unknown as EditorValue[];
@@ -284,9 +294,15 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
       if(index<0 && id){setError("Эту запись уже удалили.");return false;}
       if(index>=0 && value)collection[index]={id,...value};
       else if(index>=0)collection.splice(index,1);
-      else if(value)collection.push({id:crypto.randomUUID(),...value});
+      else if(value) {
+        const newId=crypto.randomUUID();
+        collection.push({id:newId,...value});
+        if(kind==="guests"&&!activeGuest)newGuest=newId;
+      }
     }
-    return persist(next,true);
+    const saved=await persist(next,true);
+    if(saved&&newGuest)chooseGuest(newGuest);
+    return saved;
   }
   const editIcon=(kind:EditorKind,id:string,label:string)=><button className="icon-button" type="button" aria-label={"Редактировать: "+label} onClick={()=>open(kind,id)}><Pencil size={17}/></button>;
   const add=(kind:EditorKind)=> <Button onClick={()=>open(kind)}><Plus size={19}/>{copy[kind].add}</Button>;
@@ -368,30 +384,26 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
         {data.transfers.length?data.transfers.map(x=><article className="list-row" key={x.id}><div className="row-info"><strong>{personName(data,x.from)} → {personName(data,x.to)}</strong>{x.note&&<p>{x.note}</p>}</div><strong>{currency(x.amount)}</strong>{editIcon("transfers",x.id,"перевод")}</article>):empty("transfers")}</section>
     </>;
   }
-  if(!ready) return <main className="invite-screen"><div className="invite-card">
-    <span className="brand-mark"><Sparkles size={24}/></span><h1>НГ 2027</h1>
-    <p>Открой общий план по ссылке-приглашению или введи код от организатора.</p>
-    <form onSubmit={event=>{
-      event.preventDefault();
-      const code=String(new FormData(event.currentTarget).get("code")??"").trim();
-      setAccessError("");
-      setConnectionError("");
-      rememberInvite(code);
-      if(code===invite){setChecking(true);void load(code).finally(()=>setChecking(false));}
-      else setInvite(code);
-    }}>
-      <label>Код приглашения<input name="code" type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} required minLength={32} maxLength={100}/></label>
-      {(accessError||connectionError)&&<p className="error" role="alert">{accessError||connectionError}</p>}
-      <button className="button primary" disabled={checking} type="submit">{checking?"Открываем…":"Открыть план"}</button>
-    </form>
-  </div></main>;
+  const editorView=editor&&<EditorDialog key={editor.kind+editor.id} editor={editor} data={data} busy={busy} error={error} onClose={close} onSave={edit} request={request} guestId={activeGuest?.id??""}/>;
+  if(!ready||!activeGuest) return <main className="invite-screen"><div className="invite-card">
+    <span className="brand-mark"><Sparkles size={24}/></span>
+    <h1>{ready?"Кто ты?":"НГ 2027"}</h1>
+    {ready ? <>
+      <p>Выбери своё имя, чтобы открыть общий план.</p>
+      <div className="guest-picker">{data.guests.map(guest=><button type="button" className="guest-option" key={guest.id} onClick={()=>chooseGuest(guest.id)}><span className="avatar">{shortName(guest.name)}</span><strong>{guest.name}</strong><ChevronRight size={18}/></button>)}</div>
+      <button type="button" className="link-button" onClick={()=>open("guests")}><Plus size={16}/> Меня нет в списке</button>
+    </> : <>
+      <p>{invite ? checking?"Открываем общий план…":connectionError||"Загружаем список гостей…" : accessError||"Открой ссылку на вечеринку от организатора."}</p>
+      {invite&&connectionError&&<Button variant="secondary" onClick={()=>void load(invite)}>Повторить</Button>}
+    </>}
+  </div>{editorView}</main>;
   return <div className="app">
     <aside className="sidebar">
       <button className="brand" type="button" onClick={()=>go("home")}><span className="brand-mark"><Sparkles size={23}/></span><span>НГ <b>2027</b></span></button>
       <nav aria-label="Разделы">{views.map(({id,label,icon:Icon})=><button key={id} type="button" className={view===id?"active":""} aria-current={view===id?"page":undefined} onClick={()=>go(id)}><Icon size={21}/>{label}</button>)}</nav>
     </aside>
     <main>
-      <header className="top"><button className="mobile-brand brand" type="button" onClick={()=>go("home")}><span className="brand-mark"><Sparkles size={19}/></span>НГ <b>2027</b></button><span className="crumb">План вечеринки</span><div className="sync"><i className={ready&&!connectionError?"online":""}/>{connectionError?"Нет связи":ready?"Общий план":"Подключение"}</div></header>
+      <header className="top"><button className="mobile-brand brand" type="button" onClick={()=>go("home")}><span className="brand-mark"><Sparkles size={19}/></span>НГ <b>2027</b></button><span className="crumb">План вечеринки</span><button className="profile-switch" type="button" onClick={()=>{close();chooseGuest("");}} aria-label="Сменить участника" title="Сменить участника"><span className="avatar">{shortName(activeGuest.name)}</span><span>{activeGuest.name}</span><ChevronRight size={16}/></button></header>
       {connectionError&&<div className="connection-error"><p>{connectionError}</p><Button variant="secondary" onClick={()=>void load(invite)}>Обновить</Button></div>}
       <div className="content" key={view}>{content()}</div>
     </main>
@@ -400,7 +412,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
       <button type="button" className={(more||view==="roles"||view==="wishes")?"active":""} aria-expanded={more} onClick={()=>setMore(!more)}><Menu size={21}/><span>Ещё</span></button>
     </nav>
     {more&&<div className="more-menu">{views.slice(5).map(({id,label,icon:Icon})=><button type="button" key={id} onClick={()=>go(id)}><Icon size={20}/>{label}</button>)}</div>}
-    {editor&&<EditorDialog key={editor.kind+editor.id} editor={editor} data={data} busy={busy} error={error} onClose={close} onSave={edit} request={request}/>}
+    {editorView}
     {notice&&<div className="toast" role="status">{notice}</div>}
   </div>;
 }

@@ -1,4 +1,5 @@
 const storedKey="ng2027.invite";
+const guestKey="ng2027.guest";
 const invitePattern=/^[A-Za-z0-9_-]{32,100}$/;
 
 export function pickInvite() {
@@ -12,6 +13,12 @@ export function pickInvite() {
 export function rememberInvite(invite:string) {
   if(invite) sessionStorage.setItem(storedKey,invite);
   else sessionStorage.removeItem(storedKey);
+}
+
+export const pickedGuest = () => localStorage.getItem(guestKey)??"";
+export function rememberGuest(id:string) {
+  if(id) localStorage.setItem(guestKey,id);
+  else localStorage.removeItem(guestKey);
 }
 
 export function partyFetch(base:string,invite:string,path:string,init:RequestInit={}) {
