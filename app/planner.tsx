@@ -68,8 +68,12 @@ function Badge({value}:{value:string}) {
 function Button({children,onClick,variant="primary"}:{children:ReactNode,onClick:()=>void,variant?:string}) {
   return <button type="button" className={"button "+variant} onClick={onClick}>{children}</button>;
 }
-function People({ids,data}:{ids:string[],data:Party}) {
-  return <span className="people">{ids.length ? ids.map(id=><span className="person" key={id}><b aria-hidden="true">{shortName(personName(data,id))}</b>{personName(data,id)}</span>) : <span className="muted-text">Без ответственных</span>}</span>;
+function People({ids,data,request}:{ids:string[],data:Party,request:RequestParty}) {
+  return <span className="people">{ids.length ? ids.map(id=>{
+    const guest=data.guests.find(item=>item.id===id);
+    if(!guest)return null;
+    return <span className="person" key={guest.id}><GuestAvatar guest={guest} request={request}/><span>{guest.name}</span></span>;
+  }) : <span className="muted-text">Без ответственных</span>}</span>;
 }
 type ProgressValue = {completed:number;total:number};
 
@@ -519,7 +523,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
     <button className="task-summary" type="button" onClick={()=>open("tasks",task.id)}>
       <span className="row-info"><strong>{task.title}</strong>
         <span className="task-details">
-          {task.owners.length>0&&<span><Users size={14} aria-hidden="true"/>{task.owners.map(id=>personName(data,id)).join(", ")}</span>}
+          {task.owners.length>0&&<People ids={task.owners} data={data} request={request}/>}
           {task.due&&<span><Clock3 size={14} aria-hidden="true"/>{task.due}</span>}
         </span>
       </span>
@@ -589,7 +593,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
         <button type="button" className="dish-task" title="Открыть задачу" aria-label={"Открыть задачу: "+task.status} onClick={()=>go("tasks",task.id)}>
           <Badge value={task.status}/><ChevronRight size={14}/>
         </button>
-        <People ids={task.owners} data={data}/>
+        <People ids={task.owners} data={data} request={request}/>
       </div>}
       {dish.note&&<p className="dish-note">{dish.note}</p>}
       {dish.ingredients.length>0&&<div className="dish-ingredients">
@@ -746,7 +750,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
       <section className="panel budget-panel">{budgetValues}<div className="budget-spent"><span>Потрачено</span><strong>{currency(account.total)}</strong></div></section>
       <section className="panel wallet-panel"><div className="panel-title"><h2>Баланс гостей</h2></div>
         {account.unattributed>0&&<p className="hint">Укажи, кто оплатил покупки на {currency(account.unattributed)}, чтобы свести баланс.</p>}
-        {account.count===0?<p className="empty">Доля появится, когда кто-нибудь отметит «Иду».</p>:account.balances.map(g=><article className="list-row" key={g.id}><span className="avatar">{shortName(g.name)}</span><div className="row-info"><strong>{g.name}</strong><span className="row-meta">Оплачено {currency(g.paid)} · доля {currency(g.share)}</span></div><strong className={g.balance>0?"gain":g.balance<0?"loss":""}>{g.balance>0?"+":""}{currency(g.balance)}</strong></article>)}
+        {account.count===0?<p className="empty">Доля появится, когда кто-нибудь отметит «Иду».</p>:account.balances.map(g=><article className="list-row" key={g.id}><GuestAvatar guest={g} request={request}/><div className="row-info"><strong>{g.name}</strong><span className="row-meta">Оплачено {currency(g.paid)} · доля {currency(g.share)}</span></div><strong className={g.balance>0?"gain":g.balance<0?"loss":""}>{g.balance>0?"+":""}{currency(g.balance)}</strong></article>)}
       </section>
       <section className="panel wallet-panel"><div className="panel-title"><h2>Отдельные расходы</h2></div>
         {data.expenses.length?data.expenses.map(x=><article className="list-row" key={x.id}><div className="row-info"><strong>{x.title}</strong><span className="row-meta">{personName(data,x.payer)}</span>{x.note&&<p>{x.note}</p>}</div><strong>{currency(x.amount)}</strong>{editIcon("expenses",x.id,x.title)}</article>):empty("expenses")}</section>

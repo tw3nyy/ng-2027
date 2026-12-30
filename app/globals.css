@@ -165,8 +165,8 @@ main { min-width: 0; }
 .list-row.is-done .row-info > strong { color: var(--muted); text-decoration: line-through; }
 .people { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .person, .avatar { display: inline-flex; gap: 5px; align-items: center; background: var(--accent-soft); color: var(--accent); }
-.person { padding: 2px 7px 2px 3px; font-size: 14px; border-radius: 99px; }
-.person b { width: 21px; height: 21px; display: grid; place-items: center; border-radius: 50%; background: var(--line); font-size: 11px; }
+.person { max-width: 100%; padding: 2px 8px 2px 3px; font-size: 13px; border-radius: 99px; overflow-wrap: anywhere; }
+.person > .guest-avatar { width: 24px; height: 24px; flex-basis: 24px; border-radius: 50%; background: var(--line); font-size: 10px; }
 .avatar { flex: 0 0 35px; width: 35px; height: 35px; border-radius: 11px; justify-content: center; font-size: 14px; font-weight: 730; }
 .badge { flex-shrink: 0; max-width: 115px; padding: 5px 8px; border-radius: 99px; background: var(--surface-hover); color: var(--ink); font-size: 14px; text-align: center; }
 .badge.green { background: var(--mint); color: var(--green); }
@@ -246,7 +246,7 @@ main { min-width: 0; }
 .task-list .task-summary:hover strong { color: var(--accent); }
 .task-details { display: flex; flex-wrap: wrap; gap: 3px 12px; min-width: 0; color: var(--muted); font-size: 13px; }
 .task-details:empty { display: none; }
-.task-details > span { display: inline-flex; gap: 5px; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.task-details > :not(.people) { display: inline-flex; gap: 5px; align-items: center; min-width: 0; overflow-wrap: anywhere; }
 .dish-groups { display: grid; gap: 24px; }
 .dish-group { display: grid; gap: 9px; }
 .dish-group > h2 { padding-inline: 3px; font-size: 17px; font-weight: 650; color: var(--muted); }
@@ -261,8 +261,6 @@ main { min-width: 0; }
 .dish-prep { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
 .dish-prep .tick { margin-left: -6px; }
 .dish-prep .people { min-width: 0; }
-.dish-prep .person { max-width: 100%; overflow-wrap: anywhere; }
-.dish-prep .person b { flex-shrink: 0; }
 .dish-task { display: inline-flex; align-items: center; gap: 3px; min-height: 41px; padding: 0 4px 0 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); }
 .dish-task .badge { max-width: none; white-space: nowrap; }
 .dish-task:hover, .dish-origin:hover { color: var(--accent); }
