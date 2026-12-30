@@ -96,18 +96,7 @@ main { min-width: 0; }
 .content { padding-bottom: 40px; }
 .mobile-brand, .mobile-nav, .mobile-only { display: none; }
 
-.home-heading { margin: 10px 0 24px; }
-.home-heading p { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; margin-bottom: 6px; }
-.home-heading h1 {
-  font-size: clamp(34px, 5vw, 53px);
-  font-weight: 750;
-  line-height: 1.05;
-  letter-spacing: -.055em;
-}
-.home-role, .pass-role { display: inline-flex; align-items: center; gap: 7px; color: var(--accent); overflow-wrap: anywhere; }
-.home-role { max-width: 100%; margin-top: 6px; min-height: 36px; border: 0; padding: 4px 0; background: transparent; text-align: left; font-size: 15px; }
-.home-role:hover { text-decoration: underline; }
-.pass-role { font-size: 14px; line-height: 1.4; }
+.pass-role { display: inline-flex; align-items: center; gap: 7px; color: var(--accent); overflow-wrap: anywhere; font-size: 14px; line-height: 1.4; }
 .bento { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .bento > .panel { height: 100%; }
 .home-tasks { grid-column: 1 / -1; }
@@ -415,8 +404,6 @@ body:has(.more-sheet[open]) { overflow: hidden; }
   .brand-mark { width: 33px; height: 33px; border-radius: 9px; }
   .top { min-height: 58px; padding-inline: 16px; }
   .content { padding: 0 16px calc(7rem + env(safe-area-inset-bottom)); }
-  .home-heading { margin: 9px 0 19px; }
-  .home-heading h1 { font-size: clamp(31px, 9.2vw, 43px); }
   .bento { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .countdown-panel { padding: 20px; }
   .bento > .budget-panel, .bento > .shortcuts, .bento .quick-add, .bento .event-link + .event-link { display: none; }

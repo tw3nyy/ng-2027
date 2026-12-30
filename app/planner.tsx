@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
-  CalendarDays, Check, ChevronRight, ClipboardList, Clock3, Home, ImagePlus,
+  Check, ChevronRight, ClipboardList, Clock3, Home, ImagePlus,
   MapPin, MessageSquare, MoreHorizontal, Pencil, Plus, ShoppingBasket, Sparkles, Users, Utensils, Wallet, X,
 } from "lucide-react";
 import {
@@ -352,7 +352,8 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   const hasPlan=data.shopping.some(item=>item.plan!==null);
   const hasActual=data.expenses.length>0||data.shopping.some(item=>item.actual!==null);
   const share=account.count&&(hasPlan||hasActual)?Math.round((hasActual?account.total:account.planned)/account.count):null;
-  const myTasks=data.tasks.filter(task=>task.status!=="Готово"&&task.owners.includes(guestId));
+  const myTasks=data.tasks.filter(task=>task.owners.includes(guestId))
+    .sort((a,b)=>Number(a.status==="Готово")-Number(b.status==="Готово"));
   const products=new Map(data.shopping.map(item=>[item.id,item]));
   const ingredientIds=new Set(data.menu.flatMap(dish=>dish.ingredients.map(ingredient=>ingredient.productId)));
   const extras=data.shopping.filter(item=>!ingredientIds.has(item.id));
@@ -609,14 +610,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   };
 
   function content(){
-    if(view==="home"){
-      const role=guestRole(guestId);
-      return <>
-      <header className="home-heading">
-        <p><CalendarDays size={16}/> 31 декабря 2026</p>
-        <h1>Новый год 2027</h1>
-        {role&&<button type="button" className="home-role" aria-label={"Моя роль: "+role} onClick={()=>go("roles")}><Sparkles size={16}/><span>{role}</span></button>}
-      </header>
+    if(view==="home")return (
       <div className="bento">
         <section className="panel countdown-panel">
           <div className="countdown-title"><Clock3 size={19}/><h2>До Нового года</h2></div>
@@ -627,7 +621,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
           <button className="event-link" type="button" onClick={()=>open("event")}>
             <span className="event-icon"><MapPin size={19}/></span>
             <span className="event-info"><strong>Место и время</strong>
-              <span>{[data.event.place,data.event.time].filter(Boolean).join(" · ")||"Ещё не указаны"}</span>
+              <span>{["31 дек",data.event.time,data.event.place].filter(Boolean).join(" · ")}</span>
             </span>
             <Pencil size={16}/>
           </button>
@@ -639,7 +633,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
         </section>
         <section className="panel home-tasks">
           <div className="panel-title"><h2>Мои задачи</h2><button type="button" className="link-button" onClick={()=>go("tasks")}>Все задачи <ChevronRight size={16}/></button></div>
-          {myTasks.length?myTasks.slice(0,3).map(t=>taskRow(t,true)):<p className="empty">У тебя пока нет открытых задач.</p>}
+          {myTasks.length?myTasks.map(t=>taskRow(t,true)):<p className="empty">У тебя пока нет назначенных задач.</p>}
           {quickAdd("tasks")}
         </section>
         <section className="panel budget-panel">{panelHead("Бюджет","wallet")}{budgetValues}</section>
@@ -649,8 +643,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
           <button className="event-link" type="button" onClick={()=>go("roles")}><span className="event-icon"><Sparkles size={19}/></span><strong>Роли и мемы</strong><ChevronRight size={16}/></button>
         </section>
       </div>
-    </>;
-    }
+    );
     if(view==="tasks")return <>{sectionHeader("Задачи","Сроки и ответственные за подготовку.",add("tasks"))}
       <div className="panel progress-panel"><Progress label="Задачи готовы" value={progress.tasks}/></div>
       {data.tasks.length?<div className="task-groups">{taskStates.map(status=>{
