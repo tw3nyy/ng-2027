@@ -149,8 +149,8 @@ async function uploadPhoto(file:File, request:RequestParty) {
   return json.id;
 }
 
-function RolePhoto({photo,request}:{photo:string,request:RequestParty}) {
-  const [url,setUrl]=useState("");
+function usePartyPhoto(photo:string,request:RequestParty) {
+  const [image,setImage]=useState<{photo:string,url:string}|null>(null);
   useEffect(()=>{
     if(!photo)return;
     const controller=new AbortController();
@@ -158,11 +158,21 @@ function RolePhoto({photo,request}:{photo:string,request:RequestParty}) {
     let objectUrl="";
     request("/api/photos?id="+encodeURIComponent(photo),{signal:controller.signal})
       .then(async response=>{if(!response.ok)throw Error();return response.blob();})
-      .then(blob=>{if(active){objectUrl=URL.createObjectURL(blob);setUrl(objectUrl);}})
-      .catch(()=>{if(active)setUrl("");});
+      .then(blob=>{if(active){objectUrl=URL.createObjectURL(blob);setImage({photo,url:objectUrl});}})
+      .catch(()=>{if(active)setImage(null);});
     return ()=>{active=false;controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};
   },[photo,request]);
+  return image?.photo===photo?image.url:"";
+}
+
+function RolePhoto({photo,request}:{photo:string,request:RequestParty}) {
+  const url=usePartyPhoto(photo,request);
   return url?<img alt="" src={url}/>:<div className="role-placeholder"><Sparkles size={35}/></div>;
+}
+
+function GuestAvatar({guest,request}:{guest:Party["guests"][number],request:RequestParty}) {
+  const url=usePartyPhoto(guest.photo,request);
+  return <span className="avatar guest-avatar" aria-hidden="true">{url?<img alt="" src={url}/>:shortName(guest.name)}</span>;
 }
 
 function EditorDialog({editor,data,onClose,onSave,onRelated,busy,error,request,guestId}:{editor:Editor,data:Party,onClose:()=>void,onSave:(kind:EditorKind,id:string|undefined,value:EditorValue|null)=>Promise<boolean>,onRelated:(view:View,id:string)=>void,busy:boolean,error:string,request:RequestParty,guestId:string}) {
@@ -194,6 +204,15 @@ function EditorDialog({editor,data,onClose,onSave,onRelated,busy,error,request,g
   const categorySelect=(label:string,required=false)=><label>{label}<select name="foodCategory" defaultValue={read("category")} required={required}><option value="">{required?"Выбрать категорию":"Без категории"}</option>{foodCategories.map(name=><option key={name}>{name}</option>)}</select></label>;
   const team=(ids:string[])=><fieldset><legend>Ответственные</legend>{data.guests.length===0 ? <p className="muted-text">Сначала добавьте людей в разделе «Гости».</p> : <div className="checkbox-grid">{data.guests.map(g=><label key={g.id} className="check-person"><input type="checkbox" name="owner" value={g.id} defaultChecked={ids.includes(g.id)}/>{g.name}</label>)}</div>}</fieldset>;
 
+  async function savePhoto(form:FormData) {
+    const file=form.get("photo");
+    if(file instanceof File&&file.size) {
+      setUploading(true);
+      return uploadPhoto(file,request);
+    }
+    return photoRemoved?"":read("photo");
+  }
+
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if(blocked) return;
@@ -205,7 +224,7 @@ function EditorDialog({editor,data,onClose,onSave,onRelated,busy,error,request,g
       let value:EditorValue;
       switch(kind) {
         case "event":value={place:get("place"),time:get("time")};break;
-        case "guests":value={name:get("name"),status:get("status"),note};break;
+        case "guests":value={name:get("name"),status:get("status"),photo:await savePhoto(form),note};break;
         case "tasks":value={title:current.dishId?read("title"):title,owners:form.getAll("owner").map(String),due:get("due"),status:get("status"),note};break;
         case "shopping":value={title,quantity:get("quantity"),status:get("status"),buyer:get("buyer"),automatic:false,payer:get("payer"),plan:moneyField(form,"plan"),actual:moneyField(form,"actual"),note};break;
         case "wishes":value={title,kind:wishKind,category:wishKind==="Еда"?get("foodCategory")||null:null,author:get("author"),note};break;
@@ -216,15 +235,7 @@ function EditorDialog({editor,data,onClose,onSave,onRelated,busy,error,request,g
           value={title,category:get("foodCategory"),owners:form.getAll("owner").map(String),ingredients,note};
           break;
         }
-        case "roles":{
-          let photo=photoRemoved?"":read("photo");
-          const file=form.get("photo");
-          if(file instanceof File && file.size) {
-            setUploading(true);
-            photo=await uploadPhoto(file,request);
-          }
-          value={title,guest:get("guest"),photo,note};break;
-        }
+        case "roles":value={title,guest:get("guest"),photo:await savePhoto(form),note};break;
         case "expenses":value={title,payer:get("payer"),amount:moneyField(form,"amount"),note};break;
         case "transfers":value={from:get("from"),to:get("to"),amount:moneyField(form,"amount"),note};break;
       }
@@ -274,7 +285,8 @@ function EditorDialog({editor,data,onClose,onSave,onRelated,busy,error,request,g
             <div className="split"><label>Тип пожелания<select value={wishKind} onChange={event=>setWishKind(event.target.value)}>{wishKinds.map(item=><option key={item}>{item}</option>)}</select></label>{guestSelect("author","От кого",false,guestId)}</div>
             {wishKind==="Еда"&&categorySelect("Категория блюда")}
           </>}
-          {kind==="roles" && <>{guestSelect("guest","Кто играет")}<label className="upload-field"><ImagePlus size={19}/>Фото или мем<input type="file" name="photo" accept="image/*"/></label>
+          {kind==="roles" && guestSelect("guest","Кто играет")}
+          {(kind==="guests"||kind==="roles") && <><label className="upload-field"><ImagePlus size={19}/>{kind==="guests"?"Аватарка":"Фото или мем"}<input type="file" name="photo" accept="image/*"/></label>
             {read("photo")&&!photoRemoved&&<button type="button" className="link-button" onClick={()=>setPhotoRemoved(true)}>Убрать текущее фото</button>}</>}
           {kind==="expenses" && <>{guestSelect("payer","Кто оплатил",true,guestId)}{payment("amount","Сумма, ₽",true)}</>}
           {kind==="transfers" && <><div className="split">{guestSelect("from","Кто отправил",true,guestId)}{guestSelect("to","Кому",true)}</div>{payment("amount","Сумма, ₽",true)}</>}
@@ -617,7 +629,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
     if(view==="guests")return <>{sectionHeader("Гости",`${account.count} подтвердили участие · ${data.guests.filter(g=>g.status==="Под вопросом").length} под вопросом`,add("guests"))}
       {data.guests.length?<div className="passes" role="group" aria-label="Пропуска участников">{data.guests.map(g=><article className="panel party-pass" key={g.id}>
         <button type="button" className="pass-identity" aria-label={"Подробнее: "+g.name} onClick={()=>open("guests",g.id)}>
-          <span className="avatar">{shortName(g.name)}</span>
+          <GuestAvatar guest={g} request={request}/>
           <span className="row-info"><strong>{g.name}</strong><span className="row-meta">{guestRole(g.id)}</span><span className="mobile-only pass-summary-status"><Badge value={g.status}/></span></span>
           <ChevronRight className="pass-chevron" size={18}/>
         </button>
@@ -661,7 +673,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
     <h1>{ready?"Кто ты?":"НГ 2027"}</h1>
     {ready ? <>
       <p>Выбери своё имя, чтобы открыть общий план.</p>
-      <div className="guest-picker">{data.guests.map(guest=><button type="button" className="guest-option" key={guest.id} onClick={()=>chooseGuest(guest.id)}><span className="avatar">{shortName(guest.name)}</span><strong>{guest.name}</strong><ChevronRight size={18}/></button>)}</div>
+      <div className="guest-picker">{data.guests.map(guest=><button type="button" className="guest-option" key={guest.id} onClick={()=>chooseGuest(guest.id)}><GuestAvatar guest={guest} request={request}/><strong>{guest.name}</strong><ChevronRight size={18}/></button>)}</div>
       <button type="button" className="link-button" onClick={()=>open("guests")}><Plus size={16}/> Меня нет в списке</button>
     </> : <>
       <p role="status">{connectionError||"Загружаем список гостей…"}</p>
@@ -674,9 +686,9 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
       <nav aria-label="Разделы">{views.map(({id,label,icon:Icon})=><button key={id} type="button" className={view===id?"active":""} aria-current={view===id?"page":undefined} onClick={()=>go(id)}><Icon size={21}/>{label}</button>)}</nav>
     </aside>
     <main>
-      <header className="top"><button className="mobile-brand brand" type="button" onClick={()=>go("home")}><span className="brand-mark"><Sparkles size={19}/></span>НГ <b>2027</b></button><span className="crumb">План вечеринки</span><button className="profile-switch" type="button" onClick={switchGuest} aria-label="Сменить участника" title="Сменить участника"><span className="avatar">{shortName(activeGuest.name)}</span><span>{activeGuest.name}</span><ChevronRight size={16}/></button></header>
+      <header className="top"><button className="mobile-brand brand" type="button" onClick={()=>go("home")}><span className="brand-mark"><Sparkles size={19}/></span>НГ <b>2027</b></button><span className="crumb">План вечеринки</span><button className="profile-switch" type="button" onClick={switchGuest} aria-label="Сменить участника" title="Сменить участника"><GuestAvatar guest={activeGuest} request={request}/><span>{activeGuest.name}</span><ChevronRight size={16}/></button></header>
       {connectionError&&<div className="connection-error"><p>{connectionError}</p><Button variant="secondary" onClick={()=>void load()}>Обновить</Button></div>}
-      <div className="content" key={view}>{content()}</div>
+      <div className={view==="guests"?"content guests-page":"content"} key={view}>{content()}</div>
     </main>
     <nav className="mobile-nav" aria-label="Разделы на телефоне">
       <button type="button" aria-current={view==="home"?"page":undefined} onClick={()=>go("home")}><Home size={20}/><span>Главная</span></button>

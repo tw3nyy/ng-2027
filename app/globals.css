@@ -227,8 +227,8 @@ main { min-width: 0; }
 .ingredient-editor { display: grid; gap: 7px; }
 .ingredient-input { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 41px; gap: 6px; align-items: center; }
 .ingredient-editor > .link-button { justify-self: start; }
-.segment { display: flex; gap: 4px; margin-bottom: 12px; padding: 4px; width: max-content; max-width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.segment button { min-height: 36px; padding: 6px 12px; border: 0; background: transparent; color: var(--muted); border-radius: 8px; font-size: 14px; }
+.segment { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-bottom: 12px; padding: 4px; width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.segment button { min-width: 0; min-height: 36px; padding: 6px 4px; border: 0; background: transparent; color: var(--muted); border-radius: 8px; font-size: 14px; white-space: nowrap; }
 .segment button[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); font-weight: 650; }
 .passes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px; }
 .party-pass { padding: 17px 19px; }
@@ -237,6 +237,8 @@ main { min-width: 0; }
 .pass-identity:hover .pass-chevron { color: var(--accent); }
 .pass-chevron { color: var(--muted); }
 .pass-identity .avatar { width: 45px; height: 45px; flex-basis: 45px; border-radius: 13px; }
+.guest-avatar { overflow: hidden; }
+.guest-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .pass-footer { min-width: 0; flex-wrap: wrap; justify-content: flex-end; border-top: 1px dashed var(--line); margin-top: 14px; padding-top: 13px; }
 .pass-footer p { flex: 1 1 105px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 .pass-footer .pass-status { width: auto; max-width: 100%; font-size: 14px; background-color: var(--surface-hover); }
@@ -407,11 +409,13 @@ body:has(.more-sheet[open]) { overflow: hidden; }
   }
   .section-switch button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 4px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 14px; white-space: nowrap; }
   .section-switch button[aria-current=page] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .guests-page { display: flex; flex-direction: column; min-height: calc(100svh - 58px); }
   .passes {
     display: grid;
+    flex: 1;
     grid-auto-flow: column;
     grid-template-columns: none;
-    grid-auto-columns: min(86%, 340px);
+    grid-auto-columns: min(calc(100% - 18px), 540px);
     gap: 12px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
@@ -423,9 +427,29 @@ body:has(.more-sheet[open]) { overflow: hidden; }
   }
   .passes::-webkit-scrollbar { display: none; }
   .passes:has(> :only-child) { grid-auto-columns: 100%; }
-  .party-pass { scroll-snap-align: start; padding: 0; }
-  .pass-identity { padding: 20px; min-height: 113px; }
+  .party-pass { display: flex; min-height: 260px; scroll-snap-align: start; padding: 0; }
+  .pass-identity {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 16px;
+    padding: 16px;
+  }
+  .pass-identity .guest-avatar {
+    position: relative;
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    border-radius: 15px;
+    background: radial-gradient(ellipse at 38% 30%, var(--accent-soft), transparent 80%), var(--surface);
+    border: 1px solid var(--line);
+    font-size: clamp(42px, 16vw, 82px);
+  }
+  .pass-identity .guest-avatar img { position: absolute; inset: 0; }
   .pass-identity .row-info { gap: 4px; }
+  .pass-identity .row-info strong { font-size: 23px; overflow-wrap: anywhere; }
   .pass-summary-status.mobile-only { display: block; margin-top: 3px; }
   .pass-summary-status .badge { display: inline-flex; max-width: none; }
   .mobile-nav {
