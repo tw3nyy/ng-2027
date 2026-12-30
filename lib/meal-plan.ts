@@ -3,7 +3,7 @@ import type { Party } from "./party";
 type FoodCategory = Party["menu"][number]["category"];
 export type IngredientInput = { title:string; quantity:string };
 type DishInput = {title:string; category:FoodCategory; owners:string[]; note:string; ingredients:IngredientInput[]};
-const productKey = (name:string) => name.trim().replace(/\s+/g," ").toLocaleLowerCase("ru");
+export const productKey = (name:string) => name.trim().replace(/\s+/g," ").toLocaleLowerCase("ru").replaceAll("ё","е");
 
 function shoppingProduct(plan:Party,title:string) {
   const match=plan.shopping.find(product=>productKey(product.title)===productKey(title));
@@ -71,6 +71,39 @@ export function purchaseSources(data:Party) {
   }
   for(const wish of data.wishes) if(wish.purchaseId) add(wish.purchaseId,{id:wish.id,view:"wishes",label:"Из пожеланий"});
   return sources;
+}
+
+const units = {
+  г:["г",1], кг:["г",1000], мл:["мл",1], л:["мл",1000], шт:["шт.",1], уп:["уп.",1],
+} as const;
+const amountFormat = new Intl.NumberFormat("ru",{maximumFractionDigits:3,useGrouping:false});
+
+export function purchaseAmounts(data:Party) {
+  const ingredients = new Map<string,string[]>();
+  for(const dish of data.menu) for(const {productId,quantity} of dish.ingredients) {
+    const amounts = ingredients.get(productId)??[];
+    amounts.push(quantity);
+    ingredients.set(productId,amounts);
+  }
+  const totals = new Map<string,{text:string;incomplete:boolean}>();
+  for(const [id,amounts] of ingredients) {
+    const groups = new Map<string,number>();
+    const unmatched:string[] = [];
+    for(const text of amounts) {
+      if(!text.trim())continue;
+      const match = /^(\d+(?:[.,]\d+)?)\s*(кг|г|мл|л|шт|уп)\.?$/i.exec(text.trim());
+      if(!match){unmatched.push(text);continue;}
+      const [unit,factor] = units[match[2].toLocaleLowerCase("ru") as keyof typeof units];
+      groups.set(unit,(groups.get(unit)??0)+Number(match[1].replace(",","."))*factor);
+    }
+    const formatted = Array.from(groups,([unit,value])=>{
+      if(value>=1000&&unit==="г")return amountFormat.format(value/1000)+" кг";
+      if(value>=1000&&unit==="мл")return amountFormat.format(value/1000)+" л";
+      return amountFormat.format(value)+" "+unit;
+    });
+    totals.set(id,{text:[...formatted,...unmatched].join(" + "),incomplete:amounts.some(amount=>!amount.trim())});
+  }
+  return totals;
 }
 
 export function removeUnusedAutoPurchases(data:Party) {

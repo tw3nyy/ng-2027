@@ -220,6 +220,12 @@ main { min-width: 0; }
 .task-summary > svg { color: var(--muted); }
 .task-summary:hover > svg { color: var(--accent); }
 .shop-cost { flex: 0 0 auto; color: var(--accent); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.shop-amount { display: grid; flex: 0 1 auto; justify-items: end; gap: 2px; min-width: 0; max-width: 41%; color: var(--accent); text-align: right; overflow-wrap: anywhere; }
+.shop-amount:empty { display: none; }
+.shop-amount strong { font-size: 14px; font-variant-numeric: tabular-nums; }
+.shop-amount small { color: var(--muted); font-size: 11px; }
+.shopping-groups { display: grid; gap: 16px; }
+.menu-switch { display: flex; gap: 4px; max-width: 460px; margin-bottom: 16px; padding: 4px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
 .task-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
 .task-scope { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .task-scope button { min-width: 64px; min-height: 38px; padding: 5px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 14px; }
@@ -269,7 +275,9 @@ main { min-width: 0; }
 .dish-product:hover { border-color: var(--accent-line); color: var(--accent); }
 .dish-product[data-ready=true] { border-color: var(--mint); background: var(--mint); color: var(--green); }
 .dish-product[data-ready=true] .dish-product-title { text-decoration: line-through; }
-.dish-quantity { color: var(--muted); font-variant-numeric: tabular-nums; }
+.dish-quantity { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.section-switch button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 4px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.section-switch button[aria-current=page] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .dish-origin { justify-self: start; gap: 6px; min-height: 38px; padding-block: 4px; color: var(--muted); font-size: 13px; font-weight: 500; }
 .ingredient-editor { display: grid; gap: 7px; }
 .ingredient-input { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 41px; gap: 6px; align-items: center; }
@@ -432,8 +440,6 @@ body:has(.more-sheet[open]) { overflow: hidden; }
     border-radius: 13px;
     background: var(--surface);
   }
-  .section-switch button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 4px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 14px; white-space: nowrap; }
-  .section-switch button[aria-current=page] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
   .guests-page { display: flex; flex-direction: column; min-height: calc(100svh - 58px); }
   .passes {
     display: grid;
