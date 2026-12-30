@@ -352,8 +352,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   const hasPlan=data.shopping.some(item=>item.plan!==null);
   const hasActual=data.expenses.length>0||data.shopping.some(item=>item.actual!==null);
   const share=account.count&&(hasPlan||hasActual)?Math.round((hasActual?account.total:account.planned)/account.count):null;
-  const myTasks=data.tasks.filter(task=>task.owners.includes(guestId))
-    .sort((a,b)=>Number(a.status==="Готово")-Number(b.status==="Готово"));
+  const myTasks=data.tasks.filter(task=>task.owners.includes(guestId));
   const products=new Map(data.shopping.map(item=>[item.id,item]));
   const ingredientIds=new Set(data.menu.flatMap(dish=>dish.ingredients.map(ingredient=>ingredient.productId)));
   const extras=data.shopping.filter(item=>!ingredientIds.has(item.id));
@@ -508,21 +507,28 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   const toggleTask=(task:RecordFor<"tasks">)=>void persist({
     ...data,tasks:data.tasks.map(item=>item.id===task.id?{...item,status:task.status==="Готово"?"К делу":"Готово"}:item),
   });
-  const taskRow=(task:RecordFor<"tasks">,onHome=false)=><article className={"list-row"+(onHome?" home-task":"")+(task.status==="Готово"?" is-done":"")} key={task.id} id={"record-"+task.id}>
+  const taskRow=(task:RecordFor<"tasks">)=><article className={"list-row"+(task.status==="Готово"?" is-done":"")} key={task.id} id={"record-"+task.id}>
     <DoneButton checked={task.status==="Готово"} label={(task.status==="Готово"?"Вернуть задачу в работу: ":"Отметить задачу готовой: ")+task.title} busy={busy} onClick={()=>toggleTask(task)}/>
     <button className="task-summary" type="button" onClick={()=>open("tasks",task.id)}>
       <span className="row-info"><strong>{task.title}</strong>
-        {onHome?<><span className="home-task-meta"><Badge value={task.status}/>{task.due&&<span className="row-meta"><Clock3 size={14} aria-hidden="true"/>{task.due}</span>}</span>
-          {task.note&&<span className="row-meta home-task-note">{task.note}</span>}
-          <People ids={task.owners} data={data}/>
-        </>: <span className="task-details">
+        <span className="task-details">
           {task.owners.length>0&&<span><Users size={14} aria-hidden="true"/>{task.owners.map(id=>personName(data,id)).join(", ")}</span>}
           {task.due&&<span><Clock3 size={14} aria-hidden="true"/>{task.due}</span>}
-        </span>}
+        </span>
       </span>
       <ChevronRight size={16} aria-hidden="true"/>
     </button>
   </article>;
+  const taskGroups=(visible:Party["tasks"],onHome=false)=><div className="task-groups">{taskSections.map(status=>{
+    const tasks=visible.filter(task=>task.status===status);
+    if(!tasks.length)return null;
+    const label=<span className="task-group-label"><span className={"task-mark "+badgeClass[status]} aria-hidden="true"/>{status}<span className="task-group-count">{tasks.length}</span></span>;
+    const rows=<div className="panel task-list">{tasks.map(taskRow)}</div>;
+    const Heading=onHome?"h3":"h2";
+    return status==="Готово"
+      ? <details className="task-group" key={status} open={onHome||undefined}><summary>{label}<ChevronRight size={16} aria-hidden="true"/></summary>{rows}</details>
+      : <section className="task-group" key={status}><Heading>{label}</Heading>{rows}</section>;
+  })}</div>;
   const shopRow=(item:RecordFor<"shopping">)=><article className={"list-row"+(purchaseReady(item)?" is-done":"")} key={item.id} id={"record-"+item.id}>
     <DoneButton checked={purchaseReady(item)} label={purchaseReady(item)||item.status==="Не нужно"?"Проверить отметку: "+item.title:"Отметить купленным: "+item.title} busy={busy} onClick={()=>donePurchase(item)}/>
     <button className="task-summary" type="button" onClick={()=>open("shopping",item.id)}>
@@ -633,9 +639,9 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
             <ChevronRight size={16}/>
           </button>
         </section>
-        <section className="panel home-tasks">
-          <div className="panel-title"><h2>Мои задачи</h2><button type="button" className="link-button" onClick={()=>go("tasks")}>Все задачи <ChevronRight size={16}/></button></div>
-          {myTasks.length?myTasks.map(t=>taskRow(t,true)):<p className="empty">У тебя пока нет назначенных задач.</p>}
+        <section className="home-tasks">
+          <div className="panel-title"><h2>Мои задачи</h2><button type="button" className="link-button" onClick={()=>{setTaskScope("all");go("tasks");}}>Все задачи <ChevronRight size={16}/></button></div>
+          {myTasks.length?taskGroups(myTasks,true):<div className="panel"><p className="empty">У тебя пока нет назначенных задач.</p></div>}
           {quickAdd("tasks")}
         </section>
         <section className="panel budget-panel">{panelHead("Бюджет","wallet")}{budgetValues}</section>
@@ -657,15 +663,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
           </div>
           <span className="task-count">{completed} из {visible.length} готовы</span>
         </div>
-        {visible.length?<div className="task-groups">{taskSections.map(status=>{
-          const tasks=visible.filter(task=>task.status===status);
-          if(!tasks.length)return null;
-          const title=<span className="task-group-label"><span className={"task-mark "+badgeClass[status]} aria-hidden="true"/>{status}<span className="task-group-count">{tasks.length}</span></span>;
-          const rows=<div className="panel task-list">{tasks.map(task=>taskRow(task))}</div>;
-          return status==="Готово"
-            ? <details className="task-group" key={status}><summary>{title}<ChevronRight size={16} aria-hidden="true"/></summary>{rows}</details>
-            : <section className="task-group" key={status}><h2>{title}</h2>{rows}</section>;
-        })}</div>:<section className="panel">{taskScope==="mine"?<p className="empty">У тебя пока нет назначенных задач.</p>:empty("tasks")}</section>}
+        {visible.length?taskGroups(visible):<section className="panel">{taskScope==="mine"?<p className="empty">У тебя пока нет назначенных задач.</p>:empty("tasks")}</section>}
       </>;
     }
     if(view==="menu")return <>{sectionHeader("Меню","Блюда, ингредиенты и покупки к празднику.",<Button onClick={()=>setMenuAdd(true)}><Plus size={19}/>Добавить</Button>)}

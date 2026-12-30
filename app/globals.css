@@ -100,16 +100,8 @@ main { min-width: 0; }
 .bento { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; padding-top: 16px; }
 .bento > .panel { height: 100%; }
 .home-tasks { grid-column: 1 / -1; }
-.home-task { align-items: flex-start; }
-.home-task .task-summary { align-items: flex-start; }
-.home-task .task-summary > svg { margin-top: 4px; }
-.home-task .row-info { gap: 8px; }
-.home-task-meta, .home-task-meta .row-meta { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.home-task-meta { flex-wrap: wrap; }
-.home-task-meta .badge { max-width: none; }
-.home-task-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.home-task .person { max-width: 100%; overflow-wrap: anywhere; }
-.home-task .person b { flex-shrink: 0; }
+.home-tasks > .panel-title { padding: 0 4px 12px; }
+.home-tasks > .quick-add { width: fit-content; border: 0; border-radius: 9px; margin-top: 6px; padding-inline: 8px; }
 .countdown-panel { padding: clamp(19px, 3.2vw, 29px); }
 .countdown-title { display: flex; gap: 9px; align-items: center; color: var(--accent); }
 .countdown-title h2 { font-size: 18px; font-weight: 700; color: var(--ink); }
@@ -234,7 +226,7 @@ main { min-width: 0; }
 .task-scope button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); }
 .task-count, .task-group-count { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .task-groups { display: grid; gap: 21px; }
-.task-group > :is(h2, summary) { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 8px; font-size: 15px; }
+.task-group > :is(h2, h3, summary) { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 0 4px 8px; font-size: 15px; }
 .task-group > summary { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 11px; cursor: pointer; list-style: none; color: var(--muted); }
 .task-group > summary::-webkit-details-marker { display: none; }
 .task-group[open] > summary { margin-bottom: 8px; }
