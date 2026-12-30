@@ -28,9 +28,9 @@ type View = typeof views[number]["id"];
 type EditorKind = Collection | "event" | "wish-route";
 type RecordFor<K extends Collection> = Party[K][number];
 type FoodCategory = RecordFor<"menu">["category"];
-const listViews:readonly View[]=["menu","tasks"];
 const guestViews:readonly View[]=["guests","wallet"];
 const moreViews:readonly View[]=["wishes","roles"];
+const taskSections=["В процессе","К делу","Готово"] as const;
 type Editor = {kind:EditorKind,id?:string,confirmPurchase?:boolean};
 const copy:Record<EditorKind,{add:string,empty:string}> = {
   event:{add:"Место и время",empty:""},
@@ -336,7 +336,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   const [editor,setEditor]=useState<Editor|null>(null);
   const [more,setMore]=useState(false);
   const [menuAdd,setMenuAdd]=useState(false);
-  const lastList=useRef<View>("menu");
+  const [taskScope,setTaskScope]=useState<"all"|"mine">("all");
   const lastGuest=useRef<View>("guests");
   const [busy,setBusy]=useState(false);
   const saving=useRef(false);
@@ -392,7 +392,6 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   },[load]);
   useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(""),3200);return()=>clearTimeout(t);},[notice]);
   useEffect(()=>{
-    if(listViews.includes(view))lastList.current=view;
     if(guestViews.includes(view))lastGuest.current=view;
   },[view]);
   useEffect(()=>{
@@ -405,6 +404,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   },[focusItem,view,data]);
   const go=(next:View,id?:string)=>{
     setView(next);setMore(false);
+    if(next==="tasks"&&id)setTaskScope("all");
     if(location.hash!=="#"+next) location.hash=next;
     if(id)setFocusItem(id);
     window.scrollTo({top:0,behavior:"instant"});
@@ -515,7 +515,10 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
         {onHome?<><span className="home-task-meta"><Badge value={task.status}/>{task.due&&<span className="row-meta"><Clock3 size={14} aria-hidden="true"/>{task.due}</span>}</span>
           {task.note&&<span className="row-meta home-task-note">{task.note}</span>}
           <People ids={task.owners} data={data}/>
-        </>: (task.due||task.owners.length>0)&&<span className="row-meta">{[task.owners.map(id=>personName(data,id)).join(", "),task.due].filter(Boolean).join(" · ")}</span>}
+        </>: <span className="task-details">
+          {task.owners.length>0&&<span><Users size={14} aria-hidden="true"/>{task.owners.map(id=>personName(data,id)).join(", ")}</span>}
+          {task.due&&<span><Clock3 size={14} aria-hidden="true"/>{task.due}</span>}
+        </span>}
       </span>
       <ChevronRight size={16} aria-hidden="true"/>
     </button>
@@ -531,11 +534,10 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
     </button>
   </article>;
   const sectionHeader=(title:string,description:string,action?:ReactNode)=>{
-    const group=listViews.includes(view)?listViews:guestViews.includes(view)?guestViews:null;
     return <>
       <header className="section-header"><div><h1>{title}</h1><p>{description}</p></div>{action}</header>
-      {group&&<nav className="section-switch mobile-only" aria-label={group===listViews?"Списки":"Гости и бюджет"}>
-        {group.map(id=><button type="button" key={id} aria-current={view===id?"page":undefined} onClick={()=>go(id)}>
+      {guestViews.includes(view)&&<nav className="section-switch mobile-only" aria-label="Гости и бюджет">
+        {guestViews.map(id=><button type="button" key={id} aria-current={view===id?"page":undefined} onClick={()=>go(id)}>
           {id==="wallet"?"Бюджет":views.find(item=>item.id===id)?.label}
         </button>)}
       </nav>}
@@ -644,25 +646,35 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
         </section>
       </div>
     );
-    if(view==="tasks")return <>{sectionHeader("Задачи","Сроки и ответственные за подготовку.",add("tasks"))}
-      <div className="panel progress-panel"><Progress label="Задачи готовы" value={progress.tasks}/></div>
-      {data.tasks.length?<div className="task-groups">{taskStates.map(status=>{
-        const tasks=data.tasks.filter(task=>task.status===status);
-        if(!tasks.length)return null;
-        const sorted=[...tasks.filter(task=>task.owners.includes(guestId)),...tasks.filter(task=>!task.owners.includes(guestId))];
-        const title=<span className="task-group-label">{status}<span>{tasks.length}</span></span>;
-        return status==="Готово"
-          ? <details className="panel task-group" key={status}><summary>{title}<ChevronRight size={16}/></summary>{sorted.map(t=>taskRow(t))}</details>
-          : <section className="panel task-group" key={status}><h2>{title}</h2>{sorted.map(t=>taskRow(t))}</section>;
-      })}</div>:<section className="panel">{empty("tasks")}</section>}</>;
+    if(view==="tasks"){
+      const visible=taskScope==="mine"?myTasks:data.tasks;
+      const completed=visible.filter(task=>task.status==="Готово").length;
+      return <>{sectionHeader("Задачи","Сроки и ответственные за подготовку.",add("tasks"))}
+        <div className="task-tools">
+          <div className="task-scope" role="group" aria-label="Показать задачи">
+            <button type="button" aria-pressed={taskScope==="all"} onClick={()=>setTaskScope("all")}>Все</button>
+            <button type="button" aria-pressed={taskScope==="mine"} onClick={()=>setTaskScope("mine")}>Мои</button>
+          </div>
+          <span className="task-count">{completed} из {visible.length} готовы</span>
+        </div>
+        {visible.length?<div className="task-groups">{taskSections.map(status=>{
+          const tasks=visible.filter(task=>task.status===status);
+          if(!tasks.length)return null;
+          const title=<span className="task-group-label"><span className={"task-mark "+badgeClass[status]} aria-hidden="true"/>{status}<span className="task-group-count">{tasks.length}</span></span>;
+          const rows=<div className="panel task-list">{tasks.map(task=>taskRow(task))}</div>;
+          return status==="Готово"
+            ? <details className="task-group" key={status}><summary>{title}<ChevronRight size={16} aria-hidden="true"/></summary>{rows}</details>
+            : <section className="task-group" key={status}><h2>{title}</h2>{rows}</section>;
+        })}</div>:<section className="panel">{taskScope==="mine"?<p className="empty">У тебя пока нет назначенных задач.</p>:empty("tasks")}</section>}
+      </>;
+    }
     if(view==="menu")return <>{sectionHeader("Меню","Блюда, ингредиенты и покупки к празднику.",<Button onClick={()=>setMenuAdd(true)}><Plus size={19}/>Добавить</Button>)}
-      <div className="panel-title menu-jump"><button type="button" className="link-button" onClick={()=>go("menu","extra-purchases")}>Остальные покупки <ChevronRight size={16}/></button></div>
       <div className="panel progress-panel"><Progress label="Блюда готовы" value={progress.menu}/></div>
       {data.menu.length ? <div className="dish-groups">{foodCategories.map(category=>{
         const dishes=data.menu.filter(dish=>dish.category===category);
         return dishes.length>0&&<section className="dish-group" key={category}><h2>{category}</h2><div className="dish-grid">{dishes.map(dishRow)}</div></section>;
       })}</div> : <section className="panel">{empty("menu")}<div className="empty-action"><Button variant="secondary" onClick={()=>go("wishes")}>Открыть пожелания</Button></div></section>}
-      <section className="panel extra-purchases" id="record-extra-purchases">
+      <section className="panel extra-purchases">
         <div className="panel-title"><h2>Остальные покупки</h2></div>
         {extraPurchases.length?extraPurchases.map(shopRow):<p className="empty">Пока все покупки входят в блюда.</p>}
         {quickAdd("shopping")}
@@ -736,7 +748,8 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
     </main>
     <nav className="mobile-nav" aria-label="Разделы на телефоне">
       <button type="button" aria-current={view==="home"?"page":undefined} onClick={()=>go("home")}><Home size={20}/><span>Главная</span></button>
-      <button type="button" aria-current={listViews.includes(view)?"page":undefined} onClick={()=>go(lastList.current)}><ClipboardList size={20}/><span>Списки</span></button>
+      <button type="button" aria-current={view==="menu"?"page":undefined} onClick={()=>go("menu")}><Utensils size={20}/><span>Меню</span></button>
+      <button type="button" aria-current={view==="tasks"?"page":undefined} onClick={()=>go("tasks")}><ClipboardList size={20}/><span>Задачи</span></button>
       <button type="button" aria-current={guestViews.includes(view)?"page":undefined} onClick={()=>go(lastGuest.current)}><Users size={20}/><span>Гости</span></button>
       <button type="button" aria-current={moreViews.includes(view)?"page":undefined} aria-haspopup="dialog" aria-expanded={more} onClick={()=>setMore(true)}><MoreHorizontal size={20}/><span>Ещё</span></button>
     </nav>
