@@ -257,7 +257,7 @@ function EditorDialog({editor,data,onClose,onSave,onRelated,onPurchaseDetails,bu
           break;
         }
         case "roles":value={title,guest:get("guest"),photo:await savePhoto(form),note};break;
-        case "expenses":value={title,payer:get("payer"),amount:moneyField(form,"amount"),note};break;
+        case "expenses":value={title,payer:get("payer"),forGuest:get("forGuest"),amount:moneyField(form,"amount"),note};break;
         case "transfers":value={from:get("from"),to:get("to"),amount:moneyField(form,"amount"),note};break;
       }
       await onSave(kind,editor.id,value);
@@ -321,7 +321,7 @@ function EditorDialog({editor,data,onClose,onSave,onRelated,onPurchaseDetails,bu
           {kind==="roles" && guestSelect("guest","Кто играет")}
           {(kind==="guests"||kind==="roles") && <><label className="upload-field"><ImagePlus size={19}/>{kind==="guests"?"Аватарка":"Фото или мем"}<input type="file" name="photo" accept="image/*"/></label>
             {read("photo")&&!photoRemoved&&<button type="button" className="link-button" onClick={()=>setPhotoRemoved(true)}>Убрать текущее фото</button>}</>}
-          {kind==="expenses" && <>{guestSelect("payer","Кто оплатил",true,guestId)}{payment("amount","Сумма, ₽",true)}</>}
+          {kind==="expenses" && <>{guestSelect("payer","Кто оплатил",true,guestId)}{guestSelect("forGuest","Для кого (пусто — общий расход)")}{payment("amount","Сумма, ₽",true)}</>}
           {kind==="transfers" && <><div className="split">{guestSelect("from","Кто отправил",true,guestId)}{guestSelect("to","Кому",true)}</div>{payment("amount","Сумма, ₽",true)}</>}
           <label>{noteText}<textarea name="note" defaultValue={read("note")} maxLength={800} rows={2}/></label>
         </>}
@@ -357,7 +357,9 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   const account=settlement(data);
   const progress=partyProgress(data);
   const hasPlan=data.shopping.some(item=>item.plan!==null);
-  const hasActual=data.expenses.length>0||data.shopping.some(item=>item.actual!==null);
+  const sharedExpenses=data.expenses.filter(expense=>!expense.forGuest);
+  const personalExpenses=data.expenses.filter(expense=>expense.forGuest);
+  const hasActual=sharedExpenses.length>0||data.shopping.some(item=>item.actual!==null);
   const share=account.count&&(hasPlan||hasActual)?Math.round((hasActual?account.total:account.planned)/account.count):null;
   const myTasks=data.tasks.filter(task=>task.owners.includes(guestId));
   const products=new Map(data.shopping.map(item=>[item.id,item]));
@@ -746,14 +748,18 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
         </section>)}</div> : <section className="panel">{empty("wishes")}</section>}
       </>;
     }
-    return <>{sectionHeader("Общий счёт","Расходы делятся между гостями со статусом «Иду».",add("expenses"))}
+    return <>{sectionHeader("Общий счёт","Общие расходы делятся между гостями со статусом «Иду».",add("expenses"))}
       <section className="panel budget-panel">{budgetValues}<div className="budget-spent"><span>Потрачено</span><strong>{currency(account.total)}</strong></div></section>
       <section className="panel wallet-panel"><div className="panel-title"><h2>Баланс гостей</h2></div>
         {account.unattributed>0&&<p className="hint">Укажи, кто оплатил покупки на {currency(account.unattributed)}, чтобы свести баланс.</p>}
-        {account.count===0?<p className="empty">Доля появится, когда кто-нибудь отметит «Иду».</p>:account.balances.map(g=><article className="list-row" key={g.id}><GuestAvatar guest={g} request={request}/><div className="row-info"><strong>{g.name}</strong><span className="row-meta">Оплачено {currency(g.paid)} · доля {currency(g.share)}</span></div><strong className={g.balance>0?"gain":g.balance<0?"loss":""}>{g.balance>0?"+":""}{currency(g.balance)}</strong></article>)}
+        {account.count===0&&<p className="empty">Доля появится, когда кто-нибудь отметит «Иду».</p>}
+        {(account.count>0||personalExpenses.length>0)&&account.balances.map(g=><article className="list-row" key={g.id}><GuestAvatar guest={g} request={request}/><div className="row-info"><strong>{g.name}</strong><span className="row-meta">Оплачено общих {currency(g.paid)} · доля {currency(g.share)}</span>{g.personal!==0&&<span className="row-meta">За личные покупки {g.personal>0?"+":""}{currency(g.personal)}</span>}</div><strong className={g.balance>0?"gain":g.balance<0?"loss":""}>{g.balance>0?"+":""}{currency(g.balance)}</strong></article>)}
       </section>
       <section className="panel wallet-panel"><div className="panel-title"><h2>Отдельные расходы</h2></div>
-        {data.expenses.length?data.expenses.map(x=><article className="list-row" key={x.id}><div className="row-info"><strong>{x.title}</strong><span className="row-meta">{personName(data,x.payer)}</span>{x.note&&<p>{x.note}</p>}</div><strong>{currency(x.amount)}</strong>{editIcon("expenses",x.id,x.title)}</article>):empty("expenses")}</section>
+        {sharedExpenses.length?sharedExpenses.map(x=><article className="list-row" key={x.id}><div className="row-info"><strong>{x.title}</strong><span className="row-meta">{personName(data,x.payer)}</span>{x.note&&<p>{x.note}</p>}</div><strong>{currency(x.amount)}</strong>{editIcon("expenses",x.id,x.title)}</article>):empty("expenses")}</section>
+      {personalExpenses.length>0&&<section className="panel wallet-panel"><div className="panel-title"><h2>Личные покупки</h2></div>
+        {personalExpenses.map(x=><article className="list-row" key={x.id}><div className="row-info"><strong>{x.title}</strong><span className="row-meta">Для {personName(data,x.forGuest)} · оплатил {personName(data,x.payer)}</span>{x.note&&<p>{x.note}</p>}</div><strong>{currency(x.amount)}</strong>{editIcon("expenses",x.id,x.title)}</article>)}
+      </section>}
       <section className="panel wallet-panel"><div className="panel-title"><h2>Переводы</h2>{add("transfers")}</div>
         {data.transfers.length?data.transfers.map(x=><article className="list-row" key={x.id}><div className="row-info"><strong>{personName(data,x.from)} → {personName(data,x.to)}</strong>{x.note&&<p>{x.note}</p>}</div><strong>{currency(x.amount)}</strong>{editIcon("transfers",x.id,"перевод")}</article>):empty("transfers")}</section>
     </>;

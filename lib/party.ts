@@ -5,7 +5,7 @@ export const taskStates = ["К делу", "В процессе", "Готово"]
 export const purchaseStates = ["Уточнить", "Купить", "Куплено", "Уже есть", "Не нужно"] as const;
 export const wishKinds = ["Еда", "Музыка", "Игры", "Другое"] as const;
 export const foodCategories = ["Горячее", "Салаты", "Закуски", "Гарниры", "Десерты", "Напитки", "Другое"] as const;
-export const partySchemaVersion = 4;
+export const partySchemaVersion = 5;
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/);
 const person = z.union([id, z.literal("")]);
 const title = z.string().trim().min(1).max(130);
@@ -24,7 +24,7 @@ export const partySchema = z.object({
     ingredients:z.array(z.object({productId:id, quantity:short})).max(45),
   })).max(100).default([]),
   roles: z.array(z.object({id, title, guest:person, photo:person, note})).max(75),
-  expenses: z.array(z.object({id, title, payer:id, amount:cents.min(1), note})).max(160),
+  expenses: z.array(z.object({id, title, payer:id, forGuest:person.default(""), amount:cents.min(1), note})).max(160),
   transfers: z.array(z.object({id, from:id, to:id, amount:cents.min(1), note})).max(160),
 }).superRefine((data, ctx) => {
   for (const [key, items] of Object.entries(data)) {
@@ -40,7 +40,7 @@ export const partySchema = z.object({
     ...data.shopping.flatMap(item=>[item.payer,item.buyer]),
     ...data.wishes.map(wish=>wish.author),
     ...data.roles.map(role=>role.guest),
-    ...data.expenses.map(expense=>expense.payer),
+    ...data.expenses.flatMap(expense=>[expense.payer,expense.forGuest]),
     ...data.transfers.flatMap(transfer=>[transfer.from,transfer.to]),
   ];
   if(refs.some(ref=>ref && !people.has(ref))) {
@@ -97,7 +97,7 @@ export function settlement(data:Party) {
   const people = data.guests.filter(g=>g.status==="Иду");
   const charges = [
     ...data.shopping.filter(s=>s.actual !== null).map(s=>({payer:s.payer,amount:s.actual??0})),
-    ...data.expenses,
+    ...data.expenses.filter(expense=>!expense.forGuest),
   ];
   const total = charges.reduce((sum,c)=>sum+c.amount,0);
   const unattributed = charges.filter(c=>!c.payer).reduce((sum,c)=>sum+c.amount,0);
@@ -109,7 +109,10 @@ export function settlement(data:Party) {
     const share = position<0 ? 0 : roundedShare + Number(position<remainder);
     const sent = data.transfers.filter(t=>t.from===guest.id).reduce((sum,t)=>sum+t.amount,0);
     const received = data.transfers.filter(t=>t.to===guest.id).reduce((sum,t)=>sum+t.amount,0);
-    return {...guest,paid,share,balance:paid-share+sent-received};
+    const personal = data.expenses.reduce((sum,expense)=>expense.forGuest
+      ? sum+Number(expense.payer===guest.id)*expense.amount-Number(expense.forGuest===guest.id)*expense.amount
+      : sum,0);
+    return {...guest,paid,share,personal,balance:paid-share+personal+sent-received};
   });
   return {total,unattributed,balances,count:people.length,planned:data.shopping.reduce((n,x)=>n+(x.plan??0),0)};
 }
