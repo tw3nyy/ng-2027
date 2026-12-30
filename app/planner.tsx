@@ -359,13 +359,6 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   const hasPlan=data.shopping.some(item=>item.plan!==null);
   const sharedExpenses=data.expenses.filter(expense=>!expense.forGuest);
   const personalExpenses=data.expenses.filter(expense=>expense.forGuest);
-  const personalGroups=new Map<string,Party["expenses"]>();
-  for(const expense of personalExpenses){
-    const key=expense.forGuest+"/"+expense.payer;
-    const group=personalGroups.get(key)??[];
-    group.push(expense);
-    personalGroups.set(key,group);
-  }
   const hasActual=sharedExpenses.length>0||data.shopping.some(item=>item.actual!==null);
   const share=account.count&&(hasPlan||hasActual)?Math.round((hasActual?account.total:account.planned)/account.count):null;
   const myTasks=data.tasks.filter(task=>task.owners.includes(guestId));
@@ -757,34 +750,25 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
     }
     return <>{sectionHeader("Общий счёт","Общие расходы делятся между гостями со статусом «Иду».",add("expenses"))}
       <section className="panel budget-panel">{budgetValues}<div className="budget-spent"><span>Потрачено</span><strong>{currency(account.total)}</strong></div></section>
-      {personalGroups.size>0&&<section className="panel wallet-panel">
-        <div className="panel-title"><h2>Личные покупки</h2></div>
-        {data.transfers.length>0&&<p className="hint">Здесь суммы покупок. Переводы учтены в балансе гостей.</p>}
-        {[...personalGroups].map(([key,expenses])=>{
-          const {forGuest,payer}=expenses[0];
-          const owner=data.guests.find(guest=>guest.id===forGuest);
-          const selfPaid=forGuest===payer;
-          return <details className="personal-purchase" key={key}>
-            <summary className="list-row">
-              {owner&&<GuestAvatar guest={owner} request={request}/>}
-              <span className="row-info">
-                <strong>{personName(data,forGuest)}{!selfPaid&&" → "+personName(data,payer)}</strong>
-                <span className="row-meta">{selfPaid?"Оплатил сам":expenses.map(expense=>expense.title).join(" · ")}</span>
-              </span>
-              <strong className={selfPaid?"":"shop-cost"}>{currency(expenses.reduce((total,expense)=>total+expense.amount,0))}</strong>
-              <ChevronRight className="personal-chevron" size={16} aria-hidden="true"/>
-            </summary>
-            {expenses.map(expense=><article className="list-row personal-purchase-item" key={expense.id}>
-              <div className="row-info"><strong>{expense.title}</strong>{expense.note&&<p>{expense.note}</p>}</div>
-              <strong>{currency(expense.amount)}</strong>{editIcon("expenses",expense.id,expense.title)}
-            </article>)}
-          </details>;
-        })}
-      </section>}
       <section className="panel wallet-panel"><div className="panel-title"><h2>Баланс гостей</h2></div>
         {account.unattributed>0&&<p className="hint">Укажи, кто оплатил покупки на {currency(account.unattributed)}, чтобы свести баланс.</p>}
         {account.count===0&&<p className="empty">Доля появится, когда кто-нибудь отметит «Иду».</p>}
-        {(account.count>0||personalExpenses.length>0)&&account.balances.map(g=><article className="list-row" key={g.id}><GuestAvatar guest={g} request={request}/><div className="row-info"><strong>{g.name}</strong><span className="row-meta">Оплачено общих {currency(g.paid)} · доля {currency(g.share)}</span>{g.personal!==0&&<span className="row-meta">За личные покупки {g.personal>0?"+":""}{currency(g.personal)}</span>}</div><strong className={g.balance>0?"gain":g.balance<0?"loss":""}>{g.balance>0?"+":""}{currency(g.balance)}</strong></article>)}
+        {(account.count>0||personalExpenses.length>0)&&account.balances.map(g=>{
+          const purchases=personalExpenses.filter(expense=>expense.forGuest===g.id);
+          const personalLabel=g.personal===0?"Личные покупки":`За личные покупки ${g.personal>0?"+":""}${currency(g.personal)}`;
+          return <article className="list-row" key={g.id}>
+            <GuestAvatar guest={g} request={request}/>
+            <div className="row-info">
+              <strong>{g.name}</strong>
+              <span className="row-meta">Оплачено общих {currency(g.paid)} · доля {currency(g.share)}</span>
+              {purchases.length>0?<details className="balance-personal">
+                <summary className="row-meta">{personalLabel}</summary>
+                {purchases.map(expense=><button type="button" className="link-button" key={expense.id} onClick={()=>open("expenses",expense.id)}>{expense.title} · {currency(expense.amount)}</button>)}
+              </details>:g.personal!==0&&<span className="row-meta">{personalLabel}</span>}
+            </div>
+            <strong className={g.balance>0?"gain":g.balance<0?"loss":""}>{g.balance>0?"+":""}{currency(g.balance)}</strong>
+          </article>;
+        })}
       </section>
       <section className="panel wallet-panel"><div className="panel-title"><h2>Отдельные расходы</h2></div>
         {sharedExpenses.length?sharedExpenses.map(x=><article className="list-row" key={x.id}><div className="row-info"><strong>{x.title}</strong><span className="row-meta">{personName(data,x.payer)}</span>{x.note&&<p>{x.note}</p>}</div><strong>{currency(x.amount)}</strong>{editIcon("expenses",x.id,x.title)}</article>):empty("expenses")}</section>

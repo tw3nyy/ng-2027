@@ -314,11 +314,8 @@ main { min-width: 0; }
 .budget-values small { color: var(--muted); font-size: 13px; }
 .budget-spent { display: flex; justify-content: space-between; gap: 10px; align-items: center; border-top: 1px solid var(--line); padding: 14px 21px; }
 .wallet-panel { margin-bottom: 12px; }
-.personal-purchase { border-top: 1px solid var(--line); }
-.personal-purchase > summary { cursor: pointer; list-style: none; }
-.personal-purchase > summary::-webkit-details-marker { display: none; }
-.personal-purchase[open] > summary .personal-chevron { transform: rotate(90deg); }
-.personal-purchase-item { padding-inline-start: clamp(16px, 6vw, 56px); background: var(--surface); }
+.balance-personal > summary { cursor: pointer; }
+.balance-personal > button { display: flex; text-align: left; }
 .hint { padding: 0 15px 11px; color: var(--accent); line-height: 1.45; }
 .gain { color: var(--green); }
 .loss { color: var(--ink); }
