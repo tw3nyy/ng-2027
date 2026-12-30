@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
   CalendarDays, Check, ChevronRight, ClipboardList, Clock3, Home, ImagePlus,
-  MapPin, Menu, MessageSquare, Pencil, Plus, ShoppingBasket, Sparkles, Users, Utensils, Wallet, X,
+  MapPin, MessageSquare, MoreHorizontal, Pencil, Plus, ShoppingBasket, Sparkles, Users, Utensils, Wallet, X,
 } from "lucide-react";
 import {
   attendance, currency, foodCategories, partySchema, partySchemaVersion, purchaseStates, settlement, starter, taskStates, wishKinds,
@@ -29,7 +29,9 @@ type View = typeof views[number]["id"];
 type EditorKind = Collection | "event" | "wish-route";
 type RecordFor<K extends Collection> = Party[K][number];
 type FoodCategory = RecordFor<"menu">["category"];
-const mobileViews:readonly View[]=["home","menu","shopping","tasks","wallet"];
+const listViews:readonly View[]=["shopping","menu","tasks"];
+const guestViews:readonly View[]=["guests","wallet"];
+const moreViews:readonly View[]=["wishes","roles"];
 type Editor = {kind:EditorKind,id?:string};
 const copy:Record<EditorKind,{add:string,empty:string}> = {
   event:{add:"Место и время",empty:""},
@@ -102,6 +104,25 @@ function DoneButton({checked,label,onClick,busy}:{checked:boolean,label:string,o
     {checked&&<Check size={16}/>}
   </button>;
 }
+function MoreSheet({onClose,onNavigate,onSwitch}:{onClose:()=>void,onNavigate:(view:View)=>void,onSwitch:()=>void}) {
+  const ref=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    const dialog=ref.current;
+    dialog?.showModal();
+    return ()=>{if(dialog?.open)dialog.close();};
+  },[]);
+  return <dialog ref={ref} className="more-sheet" aria-labelledby="more-heading"
+    onCancel={event=>{event.preventDefault();onClose();}}
+    onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
+    <div className="more-sheet-inner">
+      <header className="more-sheet-head"><h2 id="more-heading">Ещё</h2><button className="icon-button" type="button" aria-label="Закрыть" onClick={onClose}><X size={20}/></button></header>
+      <div className="more-sheet-options">
+        {views.filter(({id})=>moreViews.includes(id)).map(({id,label,icon:Icon})=><button type="button" key={id} onClick={()=>onNavigate(id)}><Icon size={20}/><span>{label}</span><ChevronRight size={17}/></button>)}
+        <button type="button" onClick={onSwitch}><Users size={20}/><span>Сменить участника</span><ChevronRight size={17}/></button>
+      </div>
+    </div>
+  </dialog>;
+}
 type EditorValue = Record<string,unknown>;
 
 type RequestParty = (path:string,init?:RequestInit)=>Promise<Response>;
@@ -144,7 +165,7 @@ function RolePhoto({photo,request}:{photo:string,request:RequestParty}) {
   return url?<img alt="" src={url}/>:<div className="role-placeholder"><Sparkles size={35}/></div>;
 }
 
-function EditorDialog({editor,data,onClose,onSave,busy,error,request,guestId}:{editor:Editor,data:Party,onClose:()=>void,onSave:(kind:EditorKind,id:string|undefined,value:EditorValue|null)=>Promise<boolean>,busy:boolean,error:string,request:RequestParty,guestId:string}) {
+function EditorDialog({editor,data,onClose,onSave,onRelated,busy,error,request,guestId}:{editor:Editor,data:Party,onClose:()=>void,onSave:(kind:EditorKind,id:string|undefined,value:EditorValue|null)=>Promise<boolean>,onRelated:(view:View,id:string)=>void,busy:boolean,error:string,request:RequestParty,guestId:string}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const [formError,setFormError]=useState("");
   const [uploading,setUploading]=useState(false);
@@ -156,6 +177,7 @@ function EditorDialog({editor,data,onClose,onSave,busy,error,request,guestId}:{e
   const kind=editor.kind;
   const dish=kind==="menu"?data.menu.find(item=>item.id===editor.id):undefined;
   const linkedTask=dish&&data.tasks.find(task=>task.dishId===dish.id);
+  const related=kind==="shopping"&&editor.id?purchaseSources(data).get(editor.id):undefined;
   const [wishKind,setWishKind]=useState(String(current.kind??"Еда"));
   const [ingredientRows,setIngredientRows]=useState(()=>dish?.ingredients.map((item,key)=>({
     key,title:data.shopping.find(product=>product.id===item.productId)?.title??"",quantity:item.quantity,
@@ -247,6 +269,7 @@ function EditorDialog({editor,data,onClose,onSave,busy,error,request,guestId}:{e
             </fieldset>
           </>}
           {kind==="shopping" && <><div className="split">{input("quantity","Купить всего",false,"Например, 2 уп.",80)}{options("status",purchaseStates,"Статус","Купить")}</div><div className="split">{guestSelect("buyer","Кто покупает")}{guestSelect("payer","Кто оплатил")}</div><div className="split">{payment("plan","План, ₽")}{payment("actual","Факт, ₽")}</div></>}
+          {related?.length? <fieldset><legend>Связано с покупкой</legend><div className="detail-links">{related.map(source=><button className="link-button" key={source.id} type="button" onClick={()=>onRelated(source.view,source.id)}>{source.label}<ChevronRight size={15}/></button>)}</div></fieldset>:null}
           {kind==="wishes" && <>
             <div className="split"><label>Тип пожелания<select value={wishKind} onChange={event=>setWishKind(event.target.value)}>{wishKinds.map(item=><option key={item}>{item}</option>)}</select></label>{guestSelect("author","От кого",false,guestId)}</div>
             {wishKind==="Еда"&&categorySelect("Категория блюда")}
@@ -275,6 +298,8 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   const [editor,setEditor]=useState<Editor|null>(null);
   const [filter,setFilter]=useState<typeof presets[number]>("Все");
   const [more,setMore]=useState(false);
+  const lastList=useRef<View>("shopping");
+  const lastGuest=useRef<View>("guests");
   const [busy,setBusy]=useState(false);
   const saving=useRef(false);
   const editing=useRef(false);
@@ -328,6 +353,10 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   },[load]);
   useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(""),3200);return()=>clearTimeout(t);},[notice]);
   useEffect(()=>{
+    if(listViews.includes(view))lastList.current=view;
+    if(guestViews.includes(view))lastGuest.current=view;
+  },[view]);
+  useEffect(()=>{
     if(!focusItem)return;
     document.getElementById("record-"+focusItem)?.scrollIntoView({block:"start"});
     setFocusItem("");
@@ -347,6 +376,11 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
     rememberGuest(id);
     setGuestId(id);
   }
+  const switchGuest=()=>{
+    setMore(false);
+    close();
+    chooseGuest("");
+  };
   async function persist(next:Party,inside=false) {
     if(saving.current || !ready)return false;
     const parsed=partySchema.safeParse(next);
@@ -440,16 +474,30 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
     {!compact&&<Badge value={task.status}/>}
     {editIcon("tasks",task.id,task.title)}
   </article>;
-  const shopRow=(item:RecordFor<"shopping">,compact=false)=><article className={"list-row"+(["Куплено","Уже есть"].includes(item.status)?" is-done":"")} key={item.id} id={"record-"+item.id}>
+  const shopRow=(item:RecordFor<"shopping">,compact=false)=><article className={"list-row shop-row"+(["Куплено","Уже есть"].includes(item.status)?" is-done":"")} key={item.id} id={"record-"+item.id}>
     <DoneButton checked={item.status==="Куплено"} label={item.status==="Куплено"?(item.actual===null?"Снять отметку о покупке":"Открыть покупку с внесённым расходом"):"Отметить купленным"} busy={busy} onClick={()=>donePurchase(item)}/>
-    <div className="row-info"><strong>{item.title}</strong>{(item.quantity||(!compact&&item.note))&&<p>{[item.quantity,item.note].filter(Boolean).join(" · ")}</p>}
+    <button className="shop-summary mobile-only" type="button" aria-label={"Подробнее: "+item.title} onClick={()=>open("shopping",item.id)}>
+      <strong>{item.title}</strong>
+      {(item.actual??item.plan)!==null&&<span>{currency((item.actual??item.plan)!)}</span>}
+    </button>
+    <div className="row-info desktop-only"><strong>{item.title}</strong>{(item.quantity||(!compact&&item.note))&&<p>{[item.quantity,item.note].filter(Boolean).join(" · ")}</p>}
       {sources.get(item.id)?.map(source=>compact?<span className="row-meta" key={source.id}>{source.label}</span>:<button className="link-button row-link" type="button" key={source.id} onClick={()=>go(source.view,source.id)}>{source.label}</button>)}
       {!compact&&item.buyer&&<span className="row-meta">Покупает {personName(data,item.buyer)}</span>}
       {!compact&&(item.actual!==null||item.plan!==null)&&<span className="row-meta">{item.actual!==null?"Факт "+currency(item.actual):"План "+currency(item.plan??0)}{item.payer?" · "+personName(data,item.payer):""}</span>}</div>
-    {!compact&&<Badge value={item.status}/>}
-    {editIcon("shopping",item.id,item.title)}
+    {!compact&&<div className="desktop-only"><Badge value={item.status}/></div>}
+    <div className="desktop-only">{editIcon("shopping",item.id,item.title)}</div>
   </article>;
-  const sectionHeader=(title:string,description:string,action?:ReactNode)=><header className="section-header"><div><h1>{title}</h1><p>{description}</p></div>{action}</header>;
+  const sectionHeader=(title:string,description:string,action?:ReactNode)=>{
+    const group=listViews.includes(view)?listViews:guestViews.includes(view)?guestViews:null;
+    return <>
+      <header className="section-header"><div><h1>{title}</h1><p>{description}</p></div>{action}</header>
+      {group&&<nav className="section-switch mobile-only" aria-label={group===listViews?"Списки":"Гости и бюджет"}>
+        {group.map(id=><button type="button" key={id} aria-current={view===id?"page":undefined} onClick={()=>go(id)}>
+          {id==="wallet"?"Бюджет":views.find(item=>item.id===id)?.label}
+        </button>)}
+      </nav>}
+    </>;
+  };
   const panelHead=(title:string,target:View)=><div className="panel-title"><h2>{title}</h2><button type="button" className="link-button" onClick={()=>go(target)}>Открыть <ChevronRight size={16}/></button></div>;
   const quickAdd=(kind:"shopping"|"tasks"|"menu"|"wishes")=><button type="button" className="quick-add" onClick={()=>open(kind)}><Plus size={17}/>{copy[kind].add}</button>;
   const budgetValues=<div className="budget-values">
@@ -567,9 +615,13 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
       </>;
     }
     if(view==="guests")return <>{sectionHeader("Гости",`${account.count} подтвердили участие · ${data.guests.filter(g=>g.status==="Под вопросом").length} под вопросом`,add("guests"))}
-      {data.guests.length?<div className="passes">{data.guests.map(g=><article className="panel party-pass" key={g.id}>
-        <div className="pass-identity"><span className="avatar">{shortName(g.name)}</span><div className="row-info"><strong>{g.name}</strong><p>{guestRole(g.id)}</p></div>{editIcon("guests",g.id,g.name)}</div>
-        <div className="pass-footer">{g.note&&<p>{g.note}</p>}
+      {data.guests.length?<div className="passes" role="group" aria-label="Пропуска участников">{data.guests.map(g=><article className="panel party-pass" key={g.id}>
+        <button type="button" className="pass-identity" aria-label={"Подробнее: "+g.name} onClick={()=>open("guests",g.id)}>
+          <span className="avatar">{shortName(g.name)}</span>
+          <span className="row-info"><strong>{g.name}</strong><span className="row-meta">{guestRole(g.id)}</span><span className="mobile-only pass-summary-status"><Badge value={g.status}/></span></span>
+          <ChevronRight className="pass-chevron" size={18}/>
+        </button>
+        <div className="pass-footer desktop-only">{g.note&&<p>{g.note}</p>}
           <select className={"pass-status "+badgeClass[g.status]} aria-label={"Участие: "+g.name} value={g.status} disabled={busy} onChange={event=>void persist({...data,guests:data.guests.map(x=>x.id===g.id?{...x,status:event.target.value as typeof g.status}:x)})}>{attendance.map(status=><option key={status}>{status}</option>)}</select>
         </div>
       </article>)}</div>:<section className="panel">{empty("guests")}</section>}</>;
@@ -603,7 +655,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
         {data.transfers.length?data.transfers.map(x=><article className="list-row" key={x.id}><div className="row-info"><strong>{personName(data,x.from)} → {personName(data,x.to)}</strong>{x.note&&<p>{x.note}</p>}</div><strong>{currency(x.amount)}</strong>{editIcon("transfers",x.id,"перевод")}</article>):empty("transfers")}</section>
     </>;
   }
-  const editorView=editor&&<EditorDialog key={editor.kind+editor.id} editor={editor} data={data} busy={busy} error={error} onClose={close} onSave={edit} request={request} guestId={activeGuest?.id??""}/>;
+  const editorView=editor&&<EditorDialog key={editor.kind+editor.id} editor={editor} data={data} busy={busy} error={error} onClose={close} onSave={edit} onRelated={(next,id)=>{close();go(next,id);}} request={request} guestId={activeGuest?.id??""}/>;
   if(!ready||!activeGuest) return <main className="invite-screen"><div className="invite-card">
     <span className="brand-mark"><Sparkles size={24}/></span>
     <h1>{ready?"Кто ты?":"НГ 2027"}</h1>
@@ -622,15 +674,17 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
       <nav aria-label="Разделы">{views.map(({id,label,icon:Icon})=><button key={id} type="button" className={view===id?"active":""} aria-current={view===id?"page":undefined} onClick={()=>go(id)}><Icon size={21}/>{label}</button>)}</nav>
     </aside>
     <main>
-      <header className="top"><button className="mobile-brand brand" type="button" onClick={()=>go("home")}><span className="brand-mark"><Sparkles size={19}/></span>НГ <b>2027</b></button><span className="crumb">План вечеринки</span><button className="profile-switch" type="button" onClick={()=>{close();chooseGuest("");}} aria-label="Сменить участника" title="Сменить участника"><span className="avatar">{shortName(activeGuest.name)}</span><span>{activeGuest.name}</span><ChevronRight size={16}/></button></header>
+      <header className="top"><button className="mobile-brand brand" type="button" onClick={()=>go("home")}><span className="brand-mark"><Sparkles size={19}/></span>НГ <b>2027</b></button><span className="crumb">План вечеринки</span><button className="profile-switch" type="button" onClick={switchGuest} aria-label="Сменить участника" title="Сменить участника"><span className="avatar">{shortName(activeGuest.name)}</span><span>{activeGuest.name}</span><ChevronRight size={16}/></button></header>
       {connectionError&&<div className="connection-error"><p>{connectionError}</p><Button variant="secondary" onClick={()=>void load()}>Обновить</Button></div>}
       <div className="content" key={view}>{content()}</div>
     </main>
     <nav className="mobile-nav" aria-label="Разделы на телефоне">
-      {views.filter(({id})=>mobileViews.includes(id)).map(({id,label,icon:Icon})=><button type="button" aria-current={view===id?"page":undefined} className={view===id?"active":""} key={id} onClick={()=>go(id)}><Icon size={21}/><span>{label}</span></button>)}
-      <button type="button" className={(more||!mobileViews.includes(view))?"active":""} aria-expanded={more} onClick={()=>setMore(!more)}><Menu size={21}/><span>Ещё</span></button>
+      <button type="button" aria-current={view==="home"?"page":undefined} onClick={()=>go("home")}><Home size={20}/><span>Главная</span></button>
+      <button type="button" aria-current={listViews.includes(view)?"page":undefined} onClick={()=>go(lastList.current)}><ClipboardList size={20}/><span>Списки</span></button>
+      <button type="button" aria-current={guestViews.includes(view)?"page":undefined} onClick={()=>go(lastGuest.current)}><Users size={20}/><span>Гости</span></button>
+      <button type="button" aria-current={moreViews.includes(view)?"page":undefined} aria-haspopup="dialog" aria-expanded={more} onClick={()=>setMore(true)}><MoreHorizontal size={20}/><span>Ещё</span></button>
     </nav>
-    {more&&<div className="more-menu">{views.filter(({id})=>!mobileViews.includes(id)).map(({id,label,icon:Icon})=><button type="button" key={id} onClick={()=>go(id)}><Icon size={20}/>{label}</button>)}</div>}
+    {more&&<MoreSheet onClose={()=>setMore(false)} onNavigate={go} onSwitch={switchGuest}/>}
     {editorView}
     {notice&&<div className="toast" role="status">{notice}</div>}
   </div>;
