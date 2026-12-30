@@ -228,6 +228,19 @@ main { min-width: 0; }
 .section-header p { color: var(--muted); line-height: 1.45; }
 .section-header .button { flex-shrink: 0; }
 .empty { color: var(--muted); padding: 16px 15px; line-height: 1.45; }
+.empty-action { padding: 0 15px 15px; }
+.meal-groups { display: grid; gap: 12px; }
+.meal-row { align-items: flex-start; }
+[id^="record-"] { scroll-margin-block: 16px; }
+.meal-links { display: flex; flex-wrap: wrap; column-gap: 13px; }
+.meal-links .subdued { color: var(--muted); }
+.row-link { width: fit-content; padding-block: 3px; text-align: left; }
+.meal-ingredients { display: grid; gap: 2px; padding: 0; margin: 3px 0 0; list-style: none; }
+.meal-ingredients li { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 10px; color: var(--muted); font-size: 14px; }
+.meal-ingredients .link-button { padding-block: 3px; text-align: left; }
+.ingredient-editor { display: grid; gap: 7px; }
+.ingredient-input { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 41px; gap: 6px; align-items: center; }
+.ingredient-editor > .link-button { justify-self: start; }
 .segment { display: flex; gap: 4px; margin-bottom: 12px; padding: 4px; width: max-content; max-width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .segment button { min-height: 36px; padding: 6px 12px; border: 0; background: transparent; color: var(--muted); border-radius: 8px; font-size: 14px; }
 .segment button[aria-pressed=true] { color: var(--blue); background: var(--blue-soft); font-weight: 650; }
