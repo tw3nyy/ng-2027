@@ -1,11 +1,11 @@
 import { env } from "cloudflare:workers";
-import { apiJSON, imageHeaders, preflight, requireInvite } from "../../../lib/party-access";
+import { apiJSON, checkPartyOrigin, imageHeaders, preflight } from "../../../lib/party-access";
 
 export const dynamic = "force-dynamic";
 export { preflight as OPTIONS };
 
 export async function GET(request:Request) {
-  const denied=await requireInvite(request);
+  const denied=checkPartyOrigin(request);
   if(denied)return denied;
   const id=new URL(request.url).searchParams.get("id");
   if(!id || !/^[a-f0-9-]{36}$/.test(id)) return new Response(null,{status:404});
@@ -15,7 +15,7 @@ export async function GET(request:Request) {
 }
 
 export async function POST(request:Request) {
-  const denied=await requireInvite(request);
+  const denied=checkPartyOrigin(request);
   if(denied)return denied;
   if(!env.BUCKET) return apiJSON(request,{error:"Хранилище фото недоступно"},503);
   if(Number(request.headers.get("Content-Length"))>800_000) {

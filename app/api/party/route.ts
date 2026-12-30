@@ -1,14 +1,14 @@
 import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { partySchema, partySchemaVersion, starter } from "../../../lib/party";
-import { apiJSON, preflight, requireInvite } from "../../../lib/party-access";
+import { apiJSON, checkPartyOrigin, preflight } from "../../../lib/party-access";
 
 export const dynamic = "force-dynamic";
 const bodySchema = z.object({schemaVersion:z.literal(partySchemaVersion),revision:z.number().int().min(0),data:partySchema});
 export { preflight as OPTIONS };
 
 export async function GET(request: Request) {
-  const denied=await requireInvite(request);
+  const denied=checkPartyOrigin(request);
   if(denied)return denied;
   const send=(data:unknown,status=200)=>apiJSON(request,data,status);
   if(!env.DB) return send({error:"Хранилище недоступно"},503);
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request:Request) {
-  const denied=await requireInvite(request);
+  const denied=checkPartyOrigin(request);
   if(denied)return denied;
   const send=(data:unknown,status=200)=>apiJSON(request,data,status);
   if(!env.DB) return send({error:"Хранилище недоступно"},503);

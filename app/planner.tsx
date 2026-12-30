@@ -10,7 +10,7 @@ import {
   attendance, currency, foodCategories, partySchema, partySchemaVersion, purchaseStates, settlement, starter, taskStates, wishKinds,
 } from "../lib/party";
 import type { Collection, Party, Snapshot } from "../lib/party";
-import { partyFetch, pickInvite, pickedGuest, rememberInvite, rememberGuest } from "../lib/party-client";
+import { clearLegacyInvite, partyFetch, pickedGuest, rememberGuest } from "../lib/party-client";
 import { purchaseSources, removeUnusedAutoPurchases, routeWish, writeDish } from "../lib/meal-plan";
 import type { IngredientInput } from "../lib/meal-plan";
 
@@ -246,9 +246,6 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
   const [connectionError,setConnectionError]=useState("");
-  const [invite,setInvite]=useState("");
-  const [checking,setChecking]=useState(false);
-  const [accessError,setAccessError]=useState("");
   const [guestId,setGuestId]=useState("");
   const data=snapshot.data;
   const activeGuest=data.guests.find(guest=>guest.id===guestId);
@@ -258,18 +255,11 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   const toBuy=data.shopping.filter(s=>s.status==="Купить");
   const myPurchases=data.shopping.filter(s=>s.buyer===guestId&&(s.status==="Купить"||s.status==="Уточнить"));
   const sources=purchaseSources(data);
-  const request:RequestParty=useCallback((path,init)=>partyFetch(apiBase,invite,path,init),[apiBase,invite]);
-  const load=useCallback(async (code:string,background=false)=>{
+  const request:RequestParty=useCallback((path,init)=>partyFetch(apiBase,path,init),[apiBase]);
+  const load=useCallback(async (background=false)=>{
     if(background&&(editing.current||saving.current||document.hidden))return;
     try {
-      const response=await partyFetch(apiBase,code,"/api/party");
-      if(response.status===401) {
-        rememberInvite("");
-        setInvite("");
-        setReady(false);
-        setAccessError("Приглашение больше не действует. Попросите у организатора свежую ссылку.");
-        return;
-      }
+      const response=await request("/api/party");
       if(!response.ok)throw Error();
       const raw=await response.json() as Snapshot;
       const value={revision:raw.revision,data:partySchema.parse(raw.data)};
@@ -277,14 +267,13 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
         setSnapshot(current=>value.revision>=current.revision?value:current);
         setReady(true);
         setConnectionError("");
-        setAccessError("");
       }
     } catch {setConnectionError("Нет связи с планом. Попробуйте обновить.");}
-  },[apiBase]);
+  },[request]);
   useEffect(()=>{
     setGuestId(pickedGuest());
     const change=()=>{
-      setInvite(pickInvite());
+      clearLegacyInvite();
       setView(tabFromHash(location.hash));
     };
     change();
@@ -292,14 +281,12 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
     return ()=>window.removeEventListener("hashchange",change);
   },[]);
   useEffect(()=>{
-    if(!invite)return;
-    setChecking(true);
-    void load(invite).finally(()=>setChecking(false));
-    const refresh=()=>void load(invite,true);
+    void load();
+    const refresh=()=>void load(true);
     window.addEventListener("focus",refresh);
     const timer=setInterval(refresh,14000);
     return ()=>{window.removeEventListener("focus",refresh);clearInterval(timer);};
-  },[load,invite]);
+  },[load]);
   useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(""),3200);return()=>clearTimeout(t);},[notice]);
   useEffect(()=>{
     if(!focusItem)return;
@@ -336,7 +323,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
     try {
       const response=await request("/api/party",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({schemaVersion:partySchemaVersion,revision:snapshot.revision,data:parsed.data})});
       const result=await response.json() as Snapshot & {error?:string};
-      if(response.status===409)await load(invite);
+      if(response.status===409)await load();
       if(!response.ok)throw Error(result.error??"Не удалось сохранить");
       setSnapshot(result);
       setNotice("Сохранено в общем плане");
@@ -559,8 +546,8 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
       <div className="guest-picker">{data.guests.map(guest=><button type="button" className="guest-option" key={guest.id} onClick={()=>chooseGuest(guest.id)}><span className="avatar">{shortName(guest.name)}</span><strong>{guest.name}</strong><ChevronRight size={18}/></button>)}</div>
       <button type="button" className="link-button" onClick={()=>open("guests")}><Plus size={16}/> Меня нет в списке</button>
     </> : <>
-      <p>{invite ? checking?"Открываем общий план…":connectionError||"Загружаем список гостей…" : accessError||"Открой ссылку на вечеринку от организатора."}</p>
-      {invite&&connectionError&&<Button variant="secondary" onClick={()=>void load(invite)}>Повторить</Button>}
+      <p role="status">{connectionError||"Загружаем список гостей…"}</p>
+      {connectionError&&<Button variant="secondary" onClick={()=>void load()}>Повторить</Button>}
     </>}
   </div>{editorView}</main>;
   return <div className="app">
@@ -570,7 +557,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
     </aside>
     <main>
       <header className="top"><button className="mobile-brand brand" type="button" onClick={()=>go("home")}><span className="brand-mark"><Sparkles size={19}/></span>НГ <b>2027</b></button><span className="crumb">План вечеринки</span><button className="profile-switch" type="button" onClick={()=>{close();chooseGuest("");}} aria-label="Сменить участника" title="Сменить участника"><span className="avatar">{shortName(activeGuest.name)}</span><span>{activeGuest.name}</span><ChevronRight size={16}/></button></header>
-      {connectionError&&<div className="connection-error"><p>{connectionError}</p><Button variant="secondary" onClick={()=>void load(invite)}>Обновить</Button></div>}
+      {connectionError&&<div className="connection-error"><p>{connectionError}</p><Button variant="secondary" onClick={()=>void load()}>Обновить</Button></div>}
       <div className="content" key={view}>{content()}</div>
     </main>
     <nav className="mobile-nav" aria-label="Разделы на телефоне">
