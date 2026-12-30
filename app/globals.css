@@ -110,6 +110,17 @@ main { min-width: 0; }
 .pass-role { font-size: 14px; line-height: 1.4; }
 .bento { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .bento > .panel { height: 100%; }
+.home-tasks { grid-column: 1 / -1; }
+.home-task { align-items: flex-start; }
+.home-task .task-summary { align-items: flex-start; }
+.home-task .task-summary > svg { margin-top: 4px; }
+.home-task .row-info { gap: 8px; }
+.home-task-meta, .home-task-meta .row-meta { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.home-task-meta { flex-wrap: wrap; }
+.home-task-meta .badge { max-width: none; }
+.home-task-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.home-task .person { max-width: 100%; overflow-wrap: anywhere; }
+.home-task .person b { flex-shrink: 0; }
 .countdown-panel { padding: clamp(19px, 3.2vw, 29px); }
 .countdown-title { display: flex; gap: 9px; align-items: center; color: var(--accent); }
 .countdown-title h2 { font-size: 18px; font-weight: 700; color: var(--ink); }
@@ -408,8 +419,7 @@ body:has(.more-sheet[open]) { overflow: hidden; }
   .home-heading h1 { font-size: clamp(31px, 9.2vw, 43px); }
   .bento { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .countdown-panel { padding: 20px; }
-  .bento > .budget-panel, .bento > .shortcuts, .bento .quick-add, .bento .event-link + .event-link,
-  .bento .list-row:nth-of-type(n + 3) { display: none; }
+  .bento > .budget-panel, .bento > .shortcuts, .bento .quick-add, .bento .event-link + .event-link { display: none; }
   .event-link { min-height: 64px; padding-block: 14px; }
   .countdown-cell span { font-size: 13px; }
   .panel-title { padding: 16px 20px; }

@@ -67,7 +67,7 @@ function Button({children,onClick,variant="primary"}:{children:ReactNode,onClick
   return <button type="button" className={"button "+variant} onClick={onClick}>{children}</button>;
 }
 function People({ids,data}:{ids:string[],data:Party}) {
-  return <div className="people">{ids.length ? ids.map(id=><span className="person" key={id}><b>{shortName(personName(data,id))}</b>{personName(data,id)}</span>) : <span className="muted-text">Без ответственных</span>}</div>;
+  return <span className="people">{ids.length ? ids.map(id=><span className="person" key={id}><b aria-hidden="true">{shortName(personName(data,id))}</b>{personName(data,id)}</span>) : <span className="muted-text">Без ответственных</span>}</span>;
 }
 type ProgressValue = {completed:number;total:number};
 
@@ -352,10 +352,7 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   const hasPlan=data.shopping.some(item=>item.plan!==null);
   const hasActual=data.expenses.length>0||data.shopping.some(item=>item.actual!==null);
   const share=account.count&&(hasPlan||hasActual)?Math.round((hasActual?account.total:account.planned)/account.count):null;
-  const openTasks=data.tasks.filter(t=>t.status!=="Готово");
-  const myTasks=openTasks.filter(task=>task.owners.includes(guestId));
-  const toBuy=data.shopping.filter(s=>s.status==="Купить");
-  const myPurchases=data.shopping.filter(s=>s.buyer===guestId&&(s.status==="Купить"||s.status==="Уточнить"));
+  const myTasks=data.tasks.filter(task=>task.status!=="Готово"&&task.owners.includes(guestId));
   const products=new Map(data.shopping.map(item=>[item.id,item]));
   const ingredientIds=new Set(data.menu.flatMap(dish=>dish.ingredients.map(ingredient=>ingredient.productId)));
   const extras=data.shopping.filter(item=>!ingredientIds.has(item.id));
@@ -510,11 +507,14 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   const toggleTask=(task:RecordFor<"tasks">)=>void persist({
     ...data,tasks:data.tasks.map(item=>item.id===task.id?{...item,status:task.status==="Готово"?"К делу":"Готово"}:item),
   });
-  const taskRow=(task:RecordFor<"tasks">,compact=false)=><article className={"list-row"+(task.status==="Готово"?" is-done":"")} key={task.id} id={"record-"+task.id}>
-    <DoneButton checked={task.status==="Готово"} label={task.status==="Готово"?"Вернуть задачу в работу":"Отметить задачу готовой"} busy={busy} onClick={()=>toggleTask(task)}/>
+  const taskRow=(task:RecordFor<"tasks">,onHome=false)=><article className={"list-row"+(onHome?" home-task":"")+(task.status==="Готово"?" is-done":"")} key={task.id} id={"record-"+task.id}>
+    <DoneButton checked={task.status==="Готово"} label={(task.status==="Готово"?"Вернуть задачу в работу: ":"Отметить задачу готовой: ")+task.title} busy={busy} onClick={()=>toggleTask(task)}/>
     <button className="task-summary" type="button" onClick={()=>open("tasks",task.id)}>
       <span className="row-info"><strong>{task.title}</strong>
-        {(task.due||(!compact&&task.owners.length>0))&&<span className="row-meta">{[!compact&&task.owners.map(id=>personName(data,id)).join(", "),task.due].filter(Boolean).join(" · ")}</span>}
+        {onHome?<><span className="home-task-meta"><Badge value={task.status}/>{task.due&&<span className="row-meta"><Clock3 size={14} aria-hidden="true"/>{task.due}</span>}</span>
+          {task.note&&<span className="row-meta home-task-note">{task.note}</span>}
+          <People ids={task.owners} data={data}/>
+        </>: (task.due||task.owners.length>0)&&<span className="row-meta">{[task.owners.map(id=>personName(data,id)).join(", "),task.due].filter(Boolean).join(" · ")}</span>}
       </span>
       <ChevronRight size={16} aria-hidden="true"/>
     </button>
@@ -610,8 +610,6 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
 
   function content(){
     if(view==="home"){
-      const preview=myPurchases.length?myPurchases:toBuy.length?toBuy:data.shopping.filter(s=>s.status==="Уточнить");
-      const tasks=myTasks.length?myTasks:openTasks;
       const role=guestRole(guestId);
       return <>
       <header className="home-heading">
@@ -639,8 +637,11 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
             <ChevronRight size={16}/>
           </button>
         </section>
-        <section className="panel">{panelHead(myTasks.length?"Мои задачи":"Задачи","tasks")}{tasks.length?tasks.slice(0,3).map(t=>taskRow(t,true)):<p className="empty">Открытых задач пока нет.</p>}{quickAdd("tasks")}</section>
-        <section className="panel">{panelHead(myPurchases.length?"Мне купить":"Покупки","menu")}{preview.length?preview.slice(0,3).map(shopRow):<p className="empty">Нет покупок, которые нужно уточнить или купить.</p>}{quickAdd("shopping")}</section>
+        <section className="panel home-tasks">
+          <div className="panel-title"><h2>Мои задачи</h2><button type="button" className="link-button" onClick={()=>go("tasks")}>Все задачи <ChevronRight size={16}/></button></div>
+          {myTasks.length?myTasks.slice(0,3).map(t=>taskRow(t,true)):<p className="empty">У тебя пока нет открытых задач.</p>}
+          {quickAdd("tasks")}
+        </section>
         <section className="panel budget-panel">{panelHead("Бюджет","wallet")}{budgetValues}</section>
         <section className="panel logistics-panel shortcuts">
           <button className="event-link" type="button" onClick={()=>go("menu")}><span className="event-icon"><Utensils size={19}/></span><strong>Меню</strong><ChevronRight size={16}/></button>
