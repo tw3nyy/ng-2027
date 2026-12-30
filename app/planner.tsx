@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
-  Check, ChevronRight, ClipboardList, Home, ImagePlus,
+  CalendarDays, Check, ChevronRight, ClipboardList, Clock3, Home, ImagePlus,
   MapPin, Menu, MessageSquare, Pencil, Plus, ShoppingBasket, Sparkles, Users, Utensils, Wallet, X,
 } from "lucide-react";
 import {
@@ -13,6 +13,7 @@ import type { Collection, Party, Snapshot } from "../lib/party";
 import { clearLegacyInvite, partyFetch, pickedGuest, rememberGuest } from "../lib/party-client";
 import { purchaseSources, removeUnusedAutoPurchases, routeWish, writeDish } from "../lib/meal-plan";
 import type { IngredientInput } from "../lib/meal-plan";
+import { partyProgress, timeUntilMidnight } from "../lib/party-overview";
 
 const views = [
   {id:"home",label:"Обзор",icon:Home},
@@ -66,6 +67,40 @@ function Button({children,onClick,variant="primary"}:{children:ReactNode,onClick
 }
 function People({ids,data}:{ids:string[],data:Party}) {
   return <div className="people">{ids.length ? ids.map(id=><span className="person" key={id}><b>{shortName(personName(data,id))}</b>{personName(data,id)}</span>) : <span className="muted-text">Без ответственных</span>}</div>;
+}
+type ProgressValue = {completed:number;total:number};
+
+function Progress({label,value}:{label:string,value:ProgressValue}) {
+  const percentage=value.total?Math.round(value.completed/value.total*100):0;
+  return <div className="progress">
+    <div className="progress-caption"><span>{label}</span><strong>{percentage}%</strong></div>
+    <div className="progress-track" role="progressbar" aria-label={label} aria-valuenow={percentage} aria-valuetext={`${value.completed} из ${value.total}`}>
+      <div style={{width:percentage+"%"}}/>
+    </div>
+  </div>;
+}
+
+function Countdown() {
+  const [now,setNow]=useState<number|null>(null);
+  useEffect(()=>{
+    setNow(Date.now());
+    const timer=setInterval(()=>setNow(Date.now()),1000);
+    return ()=>clearInterval(timer);
+  },[]);
+  const labels=["Дни","Часы","Минуты","Секунды"];
+  const parts=now===null?null:timeUntilMidnight(now);
+  return <div className="countdown" role="timer" aria-label="До Нового года по Екатеринбургу">
+    {labels.map((label,index)=><div className="countdown-cell" key={label}>
+      <strong>{parts?String(parts[index]).padStart(2,"0"):"––"}</strong>
+      <span>{label}</span>
+    </div>)}
+  </div>;
+}
+
+function DoneButton({checked,label,onClick,busy}:{checked:boolean,label:string,onClick:()=>void,busy:boolean}) {
+  return <button className="tick" type="button" aria-pressed={checked} aria-label={label} disabled={busy} onClick={onClick}>
+    {checked&&<Check size={16}/>}
+  </button>;
 }
 type EditorValue = Record<string,unknown>;
 
@@ -250,6 +285,10 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   const data=snapshot.data;
   const activeGuest=data.guests.find(guest=>guest.id===guestId);
   const account=settlement(data);
+  const progress=partyProgress(data);
+  const hasPlan=data.shopping.some(item=>item.plan!==null);
+  const hasActual=data.expenses.length>0||data.shopping.some(item=>item.actual!==null);
+  const share=account.count&&(hasPlan||hasActual)?Math.round((hasActual?account.total:account.planned)/account.count):null;
   const openTasks=data.tasks.filter(t=>t.status!=="Готово");
   const myTasks=openTasks.filter(task=>task.owners.includes(guestId));
   const toBuy=data.shopping.filter(s=>s.status==="Купить");
@@ -390,16 +429,19 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
     if(item.status==="Куплено" && item.actual!==null){open("shopping",item.id);return;}
     void persist({...data,shopping:data.shopping.map(s=>s.id===item.id?{...s,automatic:false,status:s.status==="Куплено"?"Купить":"Куплено"}:s)});
   };
-  const taskRow=(task:RecordFor<"tasks">,compact=false)=><article className="list-row" key={task.id} id={"record-"+task.id}>
-    <button className={"tick "+(task.status==="Готово"?"ticked":"")} type="button" aria-label={task.status==="Готово"?"Открыть задачу":"Отметить готовой"} disabled={busy} onClick={()=>void persist({...data,tasks:data.tasks.map(t=>t.id===task.id?{...t,status:t.status==="Готово"?"К делу":"Готово"}:t)})}>{task.status==="Готово"&&<Check size={18}/>}</button>
+  const toggleTask=(task:RecordFor<"tasks">)=>void persist({
+    ...data,tasks:data.tasks.map(item=>item.id===task.id?{...item,status:task.status==="Готово"?"К делу":"Готово"}:item),
+  });
+  const taskRow=(task:RecordFor<"tasks">,compact=false)=><article className={"list-row"+(task.status==="Готово"?" is-done":"")} key={task.id} id={"record-"+task.id}>
+    <DoneButton checked={task.status==="Готово"} label={task.status==="Готово"?"Вернуть задачу в работу":"Отметить задачу готовой"} busy={busy} onClick={()=>toggleTask(task)}/>
     <div className="row-info"><strong>{task.title}</strong>{task.due&&<span className="row-meta">{task.due}</span>}{!compact&&task.note&&<p>{task.note}</p>}<People ids={task.owners} data={data}/>
       {!compact&&task.dishId&&<button type="button" className="link-button row-link" onClick={()=>go("menu",task.dishId)}>Открыть блюдо</button>}
     </div>
     {!compact&&<Badge value={task.status}/>}
     {editIcon("tasks",task.id,task.title)}
   </article>;
-  const shopRow=(item:RecordFor<"shopping">,compact=false)=><article className="list-row" key={item.id} id={"record-"+item.id}>
-    <button className={"tick "+(item.status==="Куплено"?"ticked":"")} type="button" aria-label={item.status==="Куплено"?"Снять отметку о покупке":"Отметить купленным"} disabled={busy} onClick={()=>donePurchase(item)}>{item.status==="Куплено"&&<Check size={18}/>}</button>
+  const shopRow=(item:RecordFor<"shopping">,compact=false)=><article className={"list-row"+(["Куплено","Уже есть"].includes(item.status)?" is-done":"")} key={item.id} id={"record-"+item.id}>
+    <DoneButton checked={item.status==="Куплено"} label={item.status==="Куплено"?(item.actual===null?"Снять отметку о покупке":"Открыть покупку с внесённым расходом"):"Отметить купленным"} busy={busy} onClick={()=>donePurchase(item)}/>
     <div className="row-info"><strong>{item.title}</strong>{(item.quantity||(!compact&&item.note))&&<p>{[item.quantity,item.note].filter(Boolean).join(" · ")}</p>}
       {sources.get(item.id)?.map(source=>compact?<span className="row-meta" key={source.id}>{source.label}</span>:<button className="link-button row-link" type="button" key={source.id} onClick={()=>go(source.view,source.id)}>{source.label}</button>)}
       {!compact&&item.buyer&&<span className="row-meta">Покупает {personName(data,item.buyer)}</span>}
@@ -409,9 +451,18 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   </article>;
   const sectionHeader=(title:string,description:string,action?:ReactNode)=><header className="section-header"><div><h1>{title}</h1><p>{description}</p></div>{action}</header>;
   const panelHead=(title:string,target:View)=><div className="panel-title"><h2>{title}</h2><button type="button" className="link-button" onClick={()=>go(target)}>Открыть <ChevronRight size={16}/></button></div>;
+  const quickAdd=(kind:"shopping"|"tasks"|"menu"|"wishes")=><button type="button" className="quick-add" onClick={()=>open(kind)}><Plus size={17}/>{copy[kind].add}</button>;
+  const budgetValues=<div className="budget-values">
+    <div><span>Общий бюджет</span><strong>{hasPlan?currency(account.planned):"—"}</strong><small>План покупок</small></div>
+    <div><span>С человека</span><strong>{share===null?"—":currency(share)}</strong><small>{hasActual?"По факту":"По плану"}</small></div>
+  </div>;
+  const guestRole=(id:string)=>data.roles.find(role=>role.guest===id)?.title
+    ?? data.tasks.find(task=>task.owners.includes(id)&&task.status!=="Готово")?.title
+    ?? (data.shopping.some(item=>item.buyer===id)?"Закупки":"Роль пока не назначена");
   const dishRow=(dish:RecordFor<"menu">)=>{
     const task=data.tasks.find(item=>item.dishId===dish.id);
-    return <article className="list-row meal-row" key={dish.id} id={"record-"+dish.id}>
+    return <article className={"list-row meal-row"+(task?.status==="Готово"?" is-done":"")} key={dish.id} id={"record-"+dish.id}>
+      {task&&<DoneButton checked={task.status==="Готово"} label={task.status==="Готово"?"Снять отметку о готовности блюда":"Отметить блюдо готовым"} busy={busy} onClick={()=>toggleTask(task)}/>}
       <div className="row-info">
         <strong>{dish.title}</strong>
         <People ids={task?.owners??[]} data={data}/>
@@ -430,7 +481,10 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
   };
   const wishRow=(wish:RecordFor<"wishes">)=>{
     const dish=data.menu.find(item=>item.wishId===wish.id);
-    return <article className="list-row meal-row" key={wish.id} id={"record-"+wish.id}>
+    return <article className={"list-row meal-row"+(wish.handled?" is-done":"")} key={wish.id} id={"record-"+wish.id}>
+      <DoneButton checked={wish.handled} label={wish.handled?"Вернуть пожелание в список":"Отметить пожелание выполненным"} busy={busy} onClick={()=>void persist({
+        ...data,wishes:data.wishes.map(item=>item.id===wish.id?{...item,handled:!item.handled}:item),
+      })}/>
       <div className="row-info">
         <strong>{wish.title}</strong>
         {wish.author&&<span className="row-meta">{personName(data,wish.author)}</span>}
@@ -460,37 +514,45 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
       const tasks=myTasks.length?myTasks:openTasks;
       return <>
       <header className="home-heading">
-        <p>31 декабря 2026</p>
+        <p><CalendarDays size={16}/> 31 декабря 2026</p>
         <h1>Новый год 2027</h1>
       </header>
-      <button className="event-link" type="button" onClick={()=>open("event")}>
-        <span className="event-icon"><MapPin size={19}/></span>
-        <span className="event-info"><strong>Место и время</strong>
-          <span>{[data.event.place,data.event.time].filter(Boolean).join(" · ")||"Ещё не указаны"}</span>
-        </span>
-        <Pencil size={16}/>
-      </button>
-      <div className="stats">
-        {([
-          ["shopping",ShoppingBasket,toBuy.length,"Нужно купить","mint"],
-          ["tasks",ClipboardList,openTasks.length,"Открытых задач","blue"],
-          ["guests",Users,account.count,"Подтвердили","violet"],
-          ["wallet",Wallet,currency(account.total),"Потрачено","amber"],
-        ] as const).map(([v,Icon,num,label,color])=><button type="button" key={v} className={"stat "+color} onClick={()=>go(v)}><span className="stat-icon"><Icon size={17}/></span><strong>{num}</strong><span className="stat-label">{label}</span><ChevronRight size={15} className="stat-arrow"/></button>)}
-      </div>
-      <div className="home-panels">
-        <section className="panel">{panelHead(myTasks.length?"Мои задачи":"Задачи","tasks")}{tasks.length?tasks.slice(0,3).map(t=>taskRow(t,true)):<p className="empty">Открытых задач пока нет.</p>}</section>
-        <section className="panel">{panelHead(myPurchases.length?"Мне купить":"Покупки","shopping")}{preview.length?preview.slice(0,3).map(s=>shopRow(s,true)):<p className="empty">Нет покупок, которые нужно уточнить или купить.</p>}</section>
-      </div>
-      <div className="quick">
-        <button type="button" onClick={()=>go("roles")}><Sparkles size={24}/><span><strong>Роли и мемы</strong><small>Кто кем будет на вечеринке</small></span><ChevronRight size={20}/></button>
-        <button type="button" onClick={()=>go("wishes")}><MessageSquare size={24}/><span><strong>Пожелания</strong><small>Блюда, игры, музыка и другие идеи</small></span><ChevronRight size={20}/></button>
+      <div className="bento">
+        <section className="panel countdown-panel">
+          <div className="countdown-title"><Clock3 size={19}/><h2>До Нового года</h2></div>
+          <Countdown/>
+          <Progress label="Готовность к вечеринке" value={progress.all}/>
+        </section>
+        <section className="panel logistics-panel">
+          <button className="event-link" type="button" onClick={()=>open("event")}>
+            <span className="event-icon"><MapPin size={19}/></span>
+            <span className="event-info"><strong>Место и время</strong>
+              <span>{[data.event.place,data.event.time].filter(Boolean).join(" · ")||"Ещё не указаны"}</span>
+            </span>
+            <Pencil size={16}/>
+          </button>
+          <button className="event-link" type="button" onClick={()=>go("guests")}>
+            <span className="event-icon"><Users size={19}/></span>
+            <span className="event-info"><strong>Гости</strong><span>Подтвердили участие: {account.count} из {data.guests.length}</span></span>
+            <ChevronRight size={16}/>
+          </button>
+        </section>
+        <section className="panel">{panelHead(myTasks.length?"Мои задачи":"Задачи","tasks")}{tasks.length?tasks.slice(0,3).map(t=>taskRow(t,true)):<p className="empty">Открытых задач пока нет.</p>}{quickAdd("tasks")}</section>
+        <section className="panel">{panelHead(myPurchases.length?"Мне купить":"Покупки","shopping")}{preview.length?preview.slice(0,3).map(s=>shopRow(s,true)):<p className="empty">Нет покупок, которые нужно уточнить или купить.</p>}{quickAdd("shopping")}</section>
+        <section className="panel budget-panel">{panelHead("Бюджет","wallet")}{budgetValues}</section>
+        <section className="panel logistics-panel shortcuts">
+          <button className="event-link" type="button" onClick={()=>go("menu")}><span className="event-icon"><Utensils size={19}/></span><strong>Меню</strong><ChevronRight size={16}/></button>
+          <button className="event-link" type="button" onClick={()=>go("wishes")}><span className="event-icon"><MessageSquare size={19}/></span><strong>Пожелания</strong><ChevronRight size={16}/></button>
+          <button className="event-link" type="button" onClick={()=>go("roles")}><span className="event-icon"><Sparkles size={19}/></span><strong>Роли и мемы</strong><ChevronRight size={16}/></button>
+        </section>
       </div>
     </>;
     }
     if(view==="tasks")return <>{sectionHeader("Задачи","Сроки, статусы и несколько ответственных на одно дело.",add("tasks"))}
+      <div className="panel progress-panel"><Progress label="Задачи готовы" value={progress.tasks}/></div>
       <section className="panel">{data.tasks.length?data.tasks.map(t=>taskRow(t)):empty("tasks")}</section></>;
     if(view==="menu")return <>{sectionHeader("Меню","Распишите ингредиенты и назначьте, кто готовит.",add("menu"))}
+      <div className="panel progress-panel"><Progress label="Блюда готовы" value={progress.menu}/></div>
       {data.menu.length ? <div className="meal-groups">{foodCategories.map(category=>{
         const dishes=data.menu.filter(dish=>dish.category===category);
         return dishes.length>0&&<section className="panel" key={category}><div className="panel-title"><h2>{category}</h2></div>{dishes.map(dishRow)}</section>;
@@ -499,15 +561,18 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
     if(view==="shopping") {
       const items=data.shopping.filter(item=>filter==="Все"||item.status===filter);
       return <>{sectionHeader("Покупки","Отмечайте купленное прямо в магазине. Суммы попадут в общий счёт.",add("shopping"))}
+        <div className="panel progress-panel"><Progress label="Покупки готовы" value={progress.shopping}/></div>
         <div className="segment" aria-label="Фильтр покупок">{presets.map(p=><button type="button" key={p} aria-pressed={p===filter} onClick={()=>setFilter(p)}>{p}</button>)}</div>
         <section className="panel">{items.length?items.map(s=>shopRow(s)):data.shopping.length?<p className="empty">В этом списке пока ничего нет.</p>:empty("shopping")}</section>
       </>;
     }
     if(view==="guests")return <>{sectionHeader("Гости",`${account.count} подтвердили участие · ${data.guests.filter(g=>g.status==="Под вопросом").length} под вопросом`,add("guests"))}
-      <section className="panel">{data.guests.length?data.guests.map(g=><article className="list-row" key={g.id}>
-        <span className="avatar">{shortName(g.name)}</span><div className="row-info"><strong>{g.name}</strong>{g.note&&<p>{g.note}</p>}</div>
-        <select className="inline-select" aria-label={"Участие: "+g.name} value={g.status} disabled={busy} onChange={event=>void persist({...data,guests:data.guests.map(x=>x.id===g.id?{...x,status:event.target.value as typeof g.status}:x)})}>{attendance.map(status=><option key={status}>{status}</option>)}</select>
-        {editIcon("guests",g.id,g.name)}</article>):empty("guests")}</section></>;
+      {data.guests.length?<div className="passes">{data.guests.map(g=><article className="panel party-pass" key={g.id}>
+        <div className="pass-identity"><span className="avatar">{shortName(g.name)}</span><div className="row-info"><strong>{g.name}</strong><p>{guestRole(g.id)}</p></div>{editIcon("guests",g.id,g.name)}</div>
+        <div className="pass-footer">{g.note&&<p>{g.note}</p>}
+          <select className={"pass-status "+badgeClass[g.status]} aria-label={"Участие: "+g.name} value={g.status} disabled={busy} onChange={event=>void persist({...data,guests:data.guests.map(x=>x.id===g.id?{...x,status:event.target.value as typeof g.status}:x)})}>{attendance.map(status=><option key={status}>{status}</option>)}</select>
+        </div>
+      </article>)}</div>:<section className="panel">{empty("guests")}</section>}</>;
     if(view==="roles")return <>{sectionHeader("Роли и мемы","Смешные персонажи, участники и фото в одном месте.",add("roles"))}
       {data.roles.length?<div className="roles-grid">{data.roles.map(role=><article className="role-card" key={role.id}>
         <RolePhoto key={role.photo} photo={role.photo} request={request}/>
@@ -520,13 +585,14 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
         ...wishKinds.filter(kind=>kind!=="Еда").map(kind=>({label:kind,rows:data.wishes.filter(wish=>wish.kind===kind)})),
       ];
       return <>{sectionHeader("Пожелания","Блюда отправляйте в меню, а готовые снеки — сразу в покупки.",add("wishes"))}
+        <div className="panel progress-panel"><Progress label="Идеи выполнены" value={progress.wishes}/></div>
         {data.wishes.length ? <div className="meal-groups">{groups.filter(group=>group.rows.length>0).map(group=><section className="panel" key={group.label}>
           <div className="panel-title"><h2>{group.label}</h2></div>{group.rows.map(wishRow)}
         </section>)}</div> : <section className="panel">{empty("wishes")}</section>}
       </>;
     }
     return <>{sectionHeader("Общий счёт","Расходы делятся между гостями со статусом «Иду».",add("expenses"))}
-      <div className="money-stats"><div><span>Потрачено</span><strong>{currency(account.total)}</strong></div><div><span>План покупок</span><strong>{currency(account.planned)}</strong></div><div><span>Участников</span><strong>{account.count}</strong></div></div>
+      <section className="panel budget-panel">{budgetValues}<div className="budget-spent"><span>Потрачено</span><strong>{currency(account.total)}</strong></div></section>
       <section className="panel wallet-panel"><div className="panel-title"><h2>Баланс гостей</h2></div>
         {account.unattributed>0&&<p className="hint">Укажи, кто оплатил покупки на {currency(account.unattributed)}, чтобы свести баланс.</p>}
         {account.count===0?<p className="empty">Доля появится, когда кто-нибудь отметит «Иду».</p>:account.balances.map(g=><article className="list-row" key={g.id}><span className="avatar">{shortName(g.name)}</span><div className="row-info"><strong>{g.name}</strong><span className="row-meta">Оплачено {currency(g.paid)} · доля {currency(g.share)}</span></div><strong className={g.balance>0?"gain":g.balance<0?"loss":""}>{g.balance>0?"+":""}{currency(g.balance)}</strong></article>)}

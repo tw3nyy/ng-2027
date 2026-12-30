@@ -5,7 +5,7 @@ export const taskStates = ["К делу", "В процессе", "Готово"]
 export const purchaseStates = ["Уточнить", "Купить", "Куплено", "Уже есть", "Не нужно"] as const;
 export const wishKinds = ["Еда", "Музыка", "Игры", "Другое"] as const;
 export const foodCategories = ["Горячее", "Салаты", "Закуски", "Гарниры", "Десерты", "Напитки", "Другое"] as const;
-export const partySchemaVersion = 2;
+export const partySchemaVersion = 3;
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/);
 const person = z.union([id, z.literal("")]);
 const title = z.string().trim().min(1).max(130);
@@ -18,7 +18,7 @@ export const partySchema = z.object({
   guests: z.array(z.object({id, name:title, status:z.enum(attendance), note})).max(75),
   tasks: z.array(z.object({id, title, dishId:person.default(""), owners:z.array(id).max(12), due:short, status:z.enum(taskStates), note})).max(160),
   shopping: z.array(z.object({id, title, quantity:short, status:z.enum(purchaseStates), buyer:person.default(""), automatic:z.boolean().default(false), payer:person, plan:cents.nullable(), actual:cents.nullable(), note})).max(240),
-  wishes: z.array(z.object({id, title, kind:z.enum(wishKinds), category:z.enum(foodCategories).nullable().default(null), purchaseId:person.default(""), author:person, note})).max(150),
+  wishes: z.array(z.object({id, title, kind:z.enum(wishKinds), category:z.enum(foodCategories).nullable().default(null), purchaseId:person.default(""), handled:z.boolean().default(false), author:person, note})).max(150),
   menu: z.array(z.object({
     id, title, wishId:person, category:z.enum(foodCategories), note,
     ingredients:z.array(z.object({productId:id, quantity:short})).max(45),
