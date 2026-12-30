@@ -516,27 +516,32 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
     <div><span>Общий бюджет</span><strong>{hasPlan?currency(account.planned):"—"}</strong><small>План покупок</small></div>
     <div><span>С человека</span><strong>{share===null?"—":currency(share)}</strong><small>{hasActual?"По факту":"По плану"}</small></div>
   </div>;
-  const guestRole=(id:string)=>data.roles.find(role=>role.guest===id)?.title
-    ?? data.tasks.find(task=>task.owners.includes(id)&&task.status!=="Готово")?.title
-    ?? (data.shopping.some(item=>item.buyer===id)?"Закупки":"Роль пока не назначена");
+  const guestRole=(id:string)=>data.roles.filter(role=>role.guest===id).map(role=>role.title).join(" · ");
   const dishRow=(dish:RecordFor<"menu">)=>{
     const task=data.tasks.find(item=>item.dishId===dish.id);
-    return <article className={"list-row meal-row"+(task?.status==="Готово"?" is-done":"")} key={dish.id} id={"record-"+dish.id}>
-      {task&&<DoneButton checked={task.status==="Готово"} label={task.status==="Готово"?"Снять отметку о готовности блюда":"Отметить блюдо готовым"} busy={busy} onClick={()=>toggleTask(task)}/>}
-      <div className="row-info">
-        <strong>{dish.title}</strong>
-        <People ids={task?.owners??[]} data={data}/>
-        {dish.note&&<p>{dish.note}</p>}
-        <div className="meal-links">
-          {task&&<button type="button" className="link-button" onClick={()=>go("tasks",task.id)}>Задача: {task.status}</button>}
-          {dish.wishId&&<button type="button" className="link-button" onClick={()=>go("wishes",dish.wishId)}>Пожелание</button>}
-        </div>
-        {dish.ingredients.length>0&&<ul className="meal-ingredients">{dish.ingredients.map(ingredient=><li key={ingredient.productId}>
-          <button type="button" className="link-button" onClick={()=>go("shopping",ingredient.productId)}>{data.shopping.find(item=>item.id===ingredient.productId)?.title}</button>
-          {ingredient.quantity&&<span>{ingredient.quantity}</span>}
-        </li>)}</ul>}
-      </div>
-      {editIcon("menu",dish.id,dish.title)}
+    return <article className="panel dish-card" key={dish.id} id={"record-"+dish.id}>
+      <header className="dish-head">
+        <h3>{dish.title}</h3>
+        {editIcon("menu",dish.id,dish.title)}
+      </header>
+      {task&&<div className="dish-prep">
+        <DoneButton checked={task.status==="Готово"} label={task.status==="Готово"?"Снять отметку о готовности блюда":"Отметить блюдо готовым"} busy={busy} onClick={()=>toggleTask(task)}/>
+        <button type="button" className="dish-task" title="Открыть задачу" aria-label={"Открыть задачу: "+task.status} onClick={()=>go("tasks",task.id)}>
+          <Badge value={task.status}/><ChevronRight size={14}/>
+        </button>
+        <People ids={task.owners} data={data}/>
+      </div>}
+      {dish.note&&<p className="dish-note">{dish.note}</p>}
+      {dish.ingredients.length>0&&<div className="dish-ingredients">
+        <h4><ShoppingBasket size={15}/> Ингредиенты</h4>
+        <ul>{dish.ingredients.map(ingredient=><li key={ingredient.productId}>
+          <button type="button" className="dish-product" onClick={()=>go("shopping",ingredient.productId)}>
+            <span>{data.shopping.find(item=>item.id===ingredient.productId)?.title}</span>
+            {ingredient.quantity&&<span className="dish-quantity">{ingredient.quantity}</span>}
+          </button>
+        </li>)}</ul>
+      </div>}
+      {dish.wishId&&<button type="button" className="link-button dish-origin" onClick={()=>go("wishes",dish.wishId)}><MessageSquare size={15}/> Из пожеланий <ChevronRight size={14}/></button>}
     </article>;
   };
   const wishRow=(wish:RecordFor<"wishes">)=>{
@@ -572,10 +577,12 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
     if(view==="home"){
       const preview=myPurchases.length?myPurchases:toBuy.length?toBuy:data.shopping.filter(s=>s.status==="Уточнить");
       const tasks=myTasks.length?myTasks:openTasks;
+      const role=guestRole(guestId);
       return <>
       <header className="home-heading">
         <p><CalendarDays size={16}/> 31 декабря 2026</p>
         <h1>Новый год 2027</h1>
+        {role&&<button type="button" className="home-role" aria-label={"Моя роль: "+role} onClick={()=>go("roles")}><Sparkles size={16}/><span>{role}</span></button>}
       </header>
       <div className="bento">
         <section className="panel countdown-panel">
@@ -613,9 +620,9 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
       <section className="panel">{data.tasks.length?data.tasks.map(t=>taskRow(t)):empty("tasks")}</section></>;
     if(view==="menu")return <>{sectionHeader("Меню","Распишите ингредиенты и назначьте, кто готовит.",add("menu"))}
       <div className="panel progress-panel"><Progress label="Блюда готовы" value={progress.menu}/></div>
-      {data.menu.length ? <div className="meal-groups">{foodCategories.map(category=>{
+      {data.menu.length ? <div className="dish-groups">{foodCategories.map(category=>{
         const dishes=data.menu.filter(dish=>dish.category===category);
-        return dishes.length>0&&<section className="panel" key={category}><div className="panel-title"><h2>{category}</h2></div>{dishes.map(dishRow)}</section>;
+        return dishes.length>0&&<section className="dish-group" key={category}><h2>{category}</h2><div className="dish-grid">{dishes.map(dishRow)}</div></section>;
       })}</div> : <section className="panel">{empty("menu")}<div className="empty-action"><Button variant="secondary" onClick={()=>go("wishes")}>Открыть пожелания</Button></div></section>}
     </>;
     if(view==="shopping") {
@@ -627,16 +634,18 @@ export default function Planner({apiBase=""}:{apiBase?:string}) {
       </>;
     }
     if(view==="guests")return <>{sectionHeader("Гости",`${account.count} подтвердили участие · ${data.guests.filter(g=>g.status==="Под вопросом").length} под вопросом`,add("guests"))}
-      {data.guests.length?<div className="passes" role="group" aria-label="Пропуска участников">{data.guests.map(g=><article className="panel party-pass" key={g.id}>
-        <button type="button" className="pass-identity" aria-label={"Подробнее: "+g.name} onClick={()=>open("guests",g.id)}>
+      {data.guests.length?<div className="passes" role="group" aria-label="Пропуска участников">{data.guests.map(g=>{
+        const role=guestRole(g.id);
+        return <article className="panel party-pass" key={g.id}>
+        <button type="button" className="pass-identity" onClick={()=>open("guests",g.id)}>
           <GuestAvatar guest={g} request={request}/>
-          <span className="row-info"><strong>{g.name}</strong><span className="row-meta">{guestRole(g.id)}</span><span className="mobile-only pass-summary-status"><Badge value={g.status}/></span></span>
-          <ChevronRight className="pass-chevron" size={18}/>
+          <span className="row-info"><strong>{g.name}</strong>{role?<span className="pass-role"><Sparkles size={14} aria-hidden="true"/><span>{role}</span></span>:<span className="row-meta">Роль пока не назначена</span>}<span className="mobile-only pass-summary-status"><Badge value={g.status}/></span></span>
+          <ChevronRight className="pass-chevron" size={18} aria-hidden="true"/>
         </button>
         <div className="pass-footer desktop-only">{g.note&&<p>{g.note}</p>}
           <select className={"pass-status "+badgeClass[g.status]} aria-label={"Участие: "+g.name} value={g.status} disabled={busy} onChange={event=>void persist({...data,guests:data.guests.map(x=>x.id===g.id?{...x,status:event.target.value as typeof g.status}:x)})}>{attendance.map(status=><option key={status}>{status}</option>)}</select>
         </div>
-      </article>)}</div>:<section className="panel">{empty("guests")}</section>}</>;
+      </article>;})}</div>:<section className="panel">{empty("guests")}</section>}</>;
     if(view==="roles")return <>{sectionHeader("Роли и мемы","Смешные персонажи, участники и фото в одном месте.",add("roles"))}
       {data.roles.length?<div className="roles-grid">{data.roles.map(role=><article className="role-card" key={role.id}>
         <RolePhoto key={role.photo} photo={role.photo} request={request}/>
